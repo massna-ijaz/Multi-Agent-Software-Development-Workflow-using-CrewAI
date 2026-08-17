@@ -1,0 +1,203 @@
+# ================================================================
+# TASKS CONFIGURATION
+# Each task maps to an agent and defines what it must produce
+# ================================================================
+
+extract_features:
+  description: >
+    Read the following software requirements document carefully:
+
+    ---
+    {requirements}
+    ---
+
+    Extract and organize ALL of the following:
+    1. **Core Functional Features** — what the system must DO, numbered list
+    2. **Non-Functional Requirements** — performance, security, scalability targets
+    3. **User Roles & Permissions** — who can do what
+    4. **Data Entities** — main data objects (users, products, orders, etc.)
+    5. **External Integrations** — third-party services, APIs, databases
+    6. **Constraints & Assumptions** — technology choices, deadlines, limitations
+    7. **Acceptance Criteria** — how we know each feature is done
+    8. **Out of Scope** — what is explicitly NOT required
+
+    Be thorough. Missing a feature here cascades into broken architecture downstream.
+  expected_output: >
+    A structured Markdown document with clearly labeled sections for each
+    category above. Each feature should have: a title, a 1-2 sentence description,
+    and its priority (Must Have / Should Have / Nice to Have).
+    Minimum 10 features extracted if requirements are substantial.
+
+design_architecture:
+  description: >
+    Based on the extracted features below, design a complete system architecture:
+
+    ---
+    {features}
+    ---
+
+    Your architecture document MUST cover:
+    1. **Tech Stack Decision** — languages, frameworks, databases, hosting (with justification)
+    2. **System Components** — list every service/module and its responsibility
+    3. **Architecture Diagram** (described in text/ASCII) — how components connect
+    4. **Data Models** — key entities with fields and relationships
+    5. **API Design** — main endpoints (method, path, request/response shape)
+    6. **Authentication & Authorization Strategy**
+    7. **Error Handling Strategy**
+    8. **Deployment Architecture** — environments, CI/CD outline
+    9. **Key Design Decisions & Rationale** — at least 3 major decisions explained
+
+    Make concrete, opinionated choices. "It depends" is not acceptable.
+  expected_output: >
+    A detailed Markdown architecture document covering all 9 sections above.
+    Include ASCII diagrams where helpful. Every section must have substance —
+    no placeholder text.
+
+implement_system:
+  description: >
+    You are implementing the system based on this architecture:
+
+    ---
+    {architecture}
+    ---
+
+    Write the actual implementation code. You must produce:
+    1. **Project structure** — directory tree with file purposes
+    2. **Core models/schemas** — data models with validation
+    3. **Business logic layer** — main service/use-case functions
+    4. **API layer** — route handlers with request/response handling
+    5. **Database layer** — repository pattern or ORM models
+    6. **Authentication module** — login, JWT/session, middleware
+    7. **Error handling** — global error handler, custom exceptions
+    8. **Configuration management** — env vars, settings class
+    9. **Entry point** — main application startup file
+
+    Write REAL code, not pseudocode. Use Python. Add inline comments
+    explaining non-obvious decisions. Handle edge cases.
+  expected_output: >
+    A complete implementation as a Markdown document with properly labeled
+    fenced code blocks for each file. Each code block must have a filename
+    header (e.g., `# models/user.py`). The code must be syntactically
+    correct Python that could actually run.
+
+qa_testing:
+  description: >
+    You are performing QA on this implementation:
+
+    ---
+    {implementation}
+    ---
+
+    Produce a comprehensive QA report covering:
+    1. **Test Plan** — scope, approach, test levels (unit/integration/e2e)
+    2. **Unit Test Cases** — write actual pytest test functions for critical logic
+    3. **Integration Test Scenarios** — end-to-end user flows to test
+    4. **Edge Cases & Boundary Tests** — empty inputs, max values, concurrent access
+    5. **Negative Test Cases** — invalid inputs, unauthorized access, malformed data
+    6. **Identified Bugs / Issues** — actual problems you spotted in the code
+    7. **Test Environment Requirements** — what's needed to run tests
+    8. **QA Sign-off Criteria** — what must pass before release
+  expected_output: >
+    A detailed QA report in Markdown with actual pytest code snippets,
+    a numbered bug list with severity (Critical/High/Medium/Low) and
+    reproduction steps, and a clear sign-off checklist.
+
+security_review:
+  description: >
+    Perform a security audit on this implementation:
+
+    ---
+    {implementation}
+    ---
+
+    Check for ALL of the following vulnerability categories:
+    1. **Injection** — SQL injection, NoSQL injection, command injection, SSTI
+    2. **Authentication Flaws** — weak passwords, no rate limiting, broken sessions
+    3. **Authorization Flaws** — missing access control checks, IDOR vulnerabilities
+    4. **Secrets & Credentials** — hardcoded API keys, passwords, tokens in code
+    5. **Unsafe Deserialization** — pickle, eval(), exec() on untrusted input
+    6. **Input Validation** — missing validation, type coercion issues
+    7. **Cryptography** — weak algorithms, improper key management
+    8. **OWASP Top 10** — check each item systematically
+    9. **Dependency Risks** — any obviously vulnerable patterns
+
+    For each finding: severity (Critical/High/Medium/Low/Info),
+    affected code location, description, and remediation steps.
+  expected_output: >
+    A security audit report in Markdown with: an executive summary,
+    a findings table (severity, title, location), detailed finding
+    descriptions with code snippets, and a remediation checklist.
+    Use standard CVE/CWE references where applicable.
+
+performance_review:
+  description: >
+    Analyze this implementation for performance issues:
+
+    ---
+    {implementation}
+    ---
+
+    Systematically review for:
+    1. **Algorithm Complexity** — O(n²) or worse algorithms, nested loops over large data
+    2. **N+1 Query Problems** — database queries inside loops
+    3. **Memory Allocation in Hot Paths** — unnecessary object creation in frequently-called code
+    4. **Missing Database Indexes** — columns used in WHERE/ORDER BY without indexes
+    5. **Synchronous Blocking** — I/O operations that should be async
+    6. **Missing Caching** — repeated expensive computations that should be cached
+    7. **Pagination Missing** — endpoints that return unbounded result sets
+    8. **Connection Pool Issues** — creating new DB connections per request
+    9. **Serialization Overhead** — inefficient JSON serialization patterns
+
+    Estimate the performance impact (High/Medium/Low) for each finding.
+  expected_output: >
+    A performance review report in Markdown with: a severity-ranked list
+    of findings, code snippets showing the problem AND the optimized version,
+    estimated impact, and a prioritized optimization roadmap.
+
+maintainability_review:
+  description: >
+    Review this implementation for maintainability and code quality:
+
+    ---
+    {implementation}
+    ---
+
+    Evaluate against these criteria:
+    1. **Naming Quality** — are variables, functions, classes named clearly and consistently?
+    2. **Single Responsibility** — do functions/classes do one thing?
+    3. **Coupling** — are modules too tightly coupled? Could you change one without touching many?
+    4. **Cohesion** — does related code live together?
+    5. **Dead Code / Dead Abstractions** — unused functions, over-engineered base classes
+    6. **Duplication** — repeated code that should be extracted (DRY violations)
+    7. **Complexity** — functions that are too long or have too many branches (cyclomatic complexity)
+    8. **Documentation** — missing docstrings, misleading comments, no README-level docs
+    9. **SOLID Violations** — identify which principles are violated and where
+    10. **Onboarding Difficulty** — would a new developer understand this in a week?
+  expected_output: >
+    A maintainability report in Markdown with: a code quality score (1-10)
+    with justification, itemized findings with code examples, refactored
+    versions of problematic code, and a prioritized technical debt backlog.
+
+test_coverage_review:
+  description: >
+    Analyze the test coverage and testability of this implementation:
+
+    ---
+    {implementation}
+    ---
+
+    Identify:
+    1. **Untested Code Paths** — functions, branches, error handlers with no tests written
+    2. **Untestable Code** — code that is hard to test due to: hidden dependencies,
+       global state, tight coupling, no dependency injection, external calls without mocking
+    3. **Missing Test Types** — what kinds of tests are absent (unit/integration/contract/e2e)
+    4. **Test Quality Issues** — if tests exist, are they testing the right things?
+    5. **Coverage Hotspots** — the most critical untested code (business logic, auth, data validation)
+    6. **Refactoring for Testability** — specific changes to make untestable code testable
+    7. **Recommended Test Infrastructure** — testing libraries, fixtures, factories needed
+    8. **Coverage Target Recommendations** — what % coverage is realistic and meaningful here
+  expected_output: >
+    A test coverage analysis in Markdown with: a coverage gap map (file → what's missing),
+    refactored code examples showing how to make untestable code testable,
+    a recommended test infrastructure setup, and a test writing priority list
+    (what to test first for maximum risk reduction).

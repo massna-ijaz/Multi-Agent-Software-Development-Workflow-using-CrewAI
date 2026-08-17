@@ -1,0 +1,17 @@
+# ── Core ───────────────────────────────────────────────────────────────────
+# IMPORTANT: CrewAI requires Python >= 3.10, < 3.14
+# This project was tested with Python 3.13.
+# If you have Python 3.14, install 3.13 first:
+#   py install 3.13
+#   py -3.13 -m venv venv
+#   venv\Scripts\activate
+#   pip install -r requirements.txt
+
+crewai                          # Agent orchestration framework
+litellm                         # Required by crewai for Groq/non-OpenAI models
+langchain-groq                  # Groq LangChain integration (used by crewai internally)
+groq                            # Groq Python SDK
+python-dotenv                   # Load .env files
+
+# ── Database ────────────────────────────────────────────────────────────────
+supabase                        # Supabase Python client for run logging

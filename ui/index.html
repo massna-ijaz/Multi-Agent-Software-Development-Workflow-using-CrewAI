@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous 8-Agent Software Engineering Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark-dimmed.min.css">
+  
+  <style>
+    :root {
+      --bg: #090d16;
+      --bg-surface: #0f172a;
+      --bg-surface-elevated: #1e293b;
+      --border: #334155;
+      --border-light: #475569;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --primary: #38bdf8;
+      --primary-hover: #0ea5e9;
+      --primary-soft: rgba(56, 189, 248, 0.12);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.15);
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Top Nav */
+    header {
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 50;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.3);
+    }
+
+    .brand-text h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-text p {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .header-nav {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-surface-elevated);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+
+    .nav-btn.active {
+      background: var(--primary);
+      color: #0f172a;
+      box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4);
+    }
+
+    .badge-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--success-soft);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--success);
+    }
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    /* Main Container */
+    .app-body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      height: calc(100vh - 63px);
+      overflow: hidden;
+    }
+
+    .tab-pane {
+      display: none;
+      flex: 1;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    /* ============================================================
+       TAB 1: UNIFIED END-TO-END PIPELINE CHAT
+       ============================================================ */
+    .pipeline-chat-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      background: var(--bg);
+    }
+
+    .chat-messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      scroll-behavior: smooth;
+    }
+
+    .chat-msg {
+      display: flex;
+      gap: 14px;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .chat-msg.user {
+      justify-content: flex-end;
+    }
+
+    .chat-msg.user .msg-bubble {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #fff;
+      border: 1px solid #38bdf8;
+      border-radius: 16px 16px 4px 16px;
+      padding: 14px 18px;
+      max-width: 75%;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .chat-msg.assistant {
+      width: 100%;
+    }
+
+    .assistant-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.25);
+    }
+
+    .assistant-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Interactive Pipeline Graph Card */
+    .pipeline-graph-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .pipeline-graph-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .pipeline-graph-title {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pipeline-status-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 12px;
+      background: var(--bg-surface-elevated);
+      color: var(--primary);
+      border: 1px solid var(--border);
+    }
+
+    .pipeline-status-tag.completed {
+      background: var(--success-soft);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: var(--success);
+    }
+
+    /* 8 Steps Visual DAG Stepper */
+    .dag-container {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .dag-row-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dag-row-sequential {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .dag-row-parallel {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.4);
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--border);
+    }
+
+    .dag-row-convergence {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    .step-pill {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+      position: relative;
+    }
+
+    .step-pill:hover {
+      border-color: var(--primary);
+    }
+
+    .step-pill.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+    }
+
+    .step-pill.active .step-icon {
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    .step-pill.done {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .step-icon {
+      font-size: 20px;
+    }
+
+    .step-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .step-num {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .step-name {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-main);
+    }
+
+    .step-status-icon {
+      font-size: 12px;
+      margin-left: auto;
+    }
+
+    /* Expandable Step Output Accordion */
+    .step-outputs-container {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .step-card {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .step-card.active-focus {
+      border-color: var(--primary);
+    }
+
+    .step-card-header {
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.6);
+      user-select: none;
+    }
+
+    .step-card-header:hover {
+      background: rgba(30, 41, 59, 0.8);
+    }
+
+    .step-card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .step-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--primary);
+      text-transform: uppercase;
+    }
+
+    .step-card-body {
+      padding: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      max-height: 520px;
+      overflow-y: auto;
+      background: var(--bg);
+    }
+
+    /* Markdown Formatting inside Cards */
+    .step-card-body h1, .step-card-body h2, .step-card-body h3 {
+      color: var(--text-main);
+      margin-top: 18px;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+
+    .step-card-body h1 { font-size: 18px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .step-card-body h2 { font-size: 15.5px; }
+    .step-card-body h3 { font-size: 14px; }
+
+    .step-card-body p, .step-card-body ul, .step-card-body ol { margin-bottom: 12px; }
+    .step-card-body ul, .step-card-body ol { padding-left: 22px; }
+
+    .step-card-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+    }
+
+    .step-card-body th, .step-card-body td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    .step-card-body th {
+      background: var(--bg-surface-elevated);
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .step-card-body pre {
+      background: #050811 !important;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      margin: 12px 0;
+      overflow-x: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+    }
+
+    .step-card-body code:not(pre code) {
+      background: var(--bg-surface-elevated);
+      color: var(--primary);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    /* Bottom Chat Bar */
+    .chat-bottom-bar {
+      padding: 16px 32px 20px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .prompt-chips {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .prompt-chip {
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+
+    .prompt-chip:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .input-box {
+      display: flex;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+    }
+
+    .input-box:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+
+    .text-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 14px;
+      resize: none;
+      outline: none;
+      height: 48px;
+      line-height: 1.5;
+    }
+
+    .btn-send {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      color: #0f172a;
+      border: none;
+      padding: 0 20px;
+      border-radius: var(--radius-sm);
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-send:hover {
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
+      transform: translateY(-1px);
+    }
+
+    .btn-send:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* ============================================================
+       TAB 2: ARTIFACTS VIEWER
+       ============================================================ */
+    .viewer-layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      flex: 1;
+      height: 100%;
+    }
+
+    .viewer-sidebar {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      overflow-y: auto;
+    }
+
+    .viewer-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      color: var(--text-muted);
+      cursor: pointer;
+      margin-bottom: 4px;
+      transition: all 0.15s;
+      border: 1px solid transparent;
+    }
+
+    .viewer-item:hover { background: var(--bg-surface-elevated); color: var(--text-main); }
+    .viewer-item.active { background: var(--primary-soft); border-color: rgba(56, 189, 248, 0.4); color: var(--primary); font-weight: 600; }
+
+    .viewer-content {
+      flex: 1;
+      padding: 32px 48px;
+      overflow-y: auto;
+      background: var(--bg);
+    }
+
+    /* ============================================================
+       TAB 3: WORKFLOW ARCHITECTURE
+       ============================================================ */
+    .workflow-layout {
+      flex: 1;
+      padding: 32px 48px;
+      overflow-y: auto;
+    }
+
+    .workflow-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .agent-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    /* ============================================================
+       TAB 4: TERMINAL RUNNER
+       ============================================================ */
+    .runner-layout {
+      flex: 1;
+      padding: 28px 36px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    .terminal-box {
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 160px);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">🤖</div>
+      <div class="brand-text">
+        <h1>Autonomous 8-Agent Software Engineering Studio</h1>
+        <p>Real-Time Pipeline Stepper &middot; Single-Prompt End-to-End Orchestration &middot; 5-Key Groq Pool</p>
+      </div>
+    </div>
+
+    <div class="header-nav">
+      <button class="nav-btn active" onclick="switchTab('chat')">⚡ Interactive Pipeline Chat</button>
+      <button class="nav-btn" onclick="switchTab('viewer')">📄 Artifacts (8 Outputs)</button>
+      <button class="nav-btn" onclick="switchTab('workflow')">🏗️ Architecture</button>
+      <button class="nav-btn" onclick="switchTab('runner')">▶️ Terminal Runner</button>
+    </div>
+
+    <div class="badge-status">
+      <span class="badge-dot"></span>
+      <span>8 Agents Live &amp; Ready</span>
+    </div>
+  </header>
+
+  <!-- Application Body -->
+  <div class="app-body">
+
+    <!-- 1. UNIFIED PIPELINE CHAT PANE -->
+    <div id="pane-chat" class="tab-pane active">
+      <div class="pipeline-chat-main">
+        
+        <!-- Messages Area -->
+        <div class="chat-messages" id="chat-stream-box">
+          <div class="chat-msg assistant">
+            <div class="assistant-avatar">🧠</div>
+            <div class="assistant-body">
+              <div class="pipeline-graph-card">
+                <div class="pipeline-graph-header">
+                  <div class="pipeline-graph-title">
+                    <span>🌟 Autonomous 8-Agent Software Engineering Team</span>
+                  </div>
+                  <span class="pipeline-status-tag">Ready for Requirements</span>
+                </div>
+                <p style="font-size: 13.5px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.6;">
+                  Type your project idea or software requirements below (e.g. <em>"Build an E-Commerce Checkout API"</em>, <em>"Build a Spotify Clone"</em>, or <em>"Realtime Messaging App"</em>).
+                  <br>
+                  A single prompt will autonomously trigger all <strong>8 specialized agents</strong> in real-time sequence and parallel reviews
+                <div class="dag-container">
+                  <div class="dag-row-label"><span>Phase 1: Sequential Core Flow (1 &rarr; 2 &rarr; 3 &rarr; 4)</span></div>
+                  <div class="dag-row-sequential">
+                    <div class="step-pill"><span class="step-icon">📋</span><div class="step-info"><div class="step-num">Step 1</div><div class="step-name">Requirement Extractor</div></div></div>
+                    <div class="step-pill"><span class="step-icon">🏛️</span><div class="step-info"><div class="step-num">Step 2</div><div class="step-name">System Architect</div></div></div>
+                    <div class="step-pill"><span class="step-icon">💻</span><div class="step-info"><div class="step-num">Step 3</div><div class="step-name">Developer</div></div></div>
+                    <div class="step-pill"><span class="step-icon">🧪</span><div class="step-info"><div class="step-num">Step 4</div><div class="step-name">QA Tester</div></div></div>
+                  </div>
+
+                  <div class="dag-row-label" style="margin-top: 6px;"><span>Phase 2: Parallel 3-Way Review (Audits Developer Code)</span></div>
+                  <div class="dag-row-parallel">
+                    <div class="step-pill"><span class="step-icon">🛡️</span><div class="step-info"><div class="step-num">Step 5</div><div class="step-name">Security (Agent 5)</div></div></div>
+                    <div class="step-pill"><span class="step-icon">⚡</span><div class="step-info"><div class="step-num">Step 6</div><div class="step-name">Performance (Agent 6)</div></div></div>
+                    <div class="step-pill"><span class="step-icon">🧹</span><div class="step-info"><div class="step-num">Step 7</div><div class="step-name">Maintainability (Agent 7)</div></div></div>
+                  </div>
+
+                  <div class="dag-row-label" style="margin-top: 6px;"><span>Phase 3: Coverage Convergence &amp; Final Package</span></div>
+                  <div class="dag-row-convergence">
+                    <div class="step-pill"><span class="step-icon">🎯</span><div class="step-info"><div class="step-num">Step 8 &rarr; Final Deliverable</div><div class="step-name">Test Coverage Reviewer &middot; Gap Analysis &amp; Final Report</div></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Input Bar -->
+        <div class="chat-bottom-bar">
+          <div class="prompt-chips">
+            <span class="prompt-chip" onclick="quickLaunch('Build a Task Management API with projects, tasks, comments, subtasks, file attachments, and JWT auth')">📋 Task Management API</span>
+            <span class="prompt-chip" onclick="quickLaunch('Build a Food Delivery App backend with restaurant listings, cart checkout, driver live tracking, and Stripe payments')">🍔 Food Delivery API</span>
+            <span class="prompt-chip" onclick="quickLaunch('Build a Spotify-like Music Streaming backend with playlist management, audio streaming URLs, and recommendation engine')">🎵 Spotify Streaming API</span>
+            <span class="prompt-chip" onclick="quickLaunch('Build a Realtime Chat API with WebSocket channels, user presence, message history, and reactions')">💬 Realtime Chat API</span>
+          </div>
+
+          <div class="input-box">
+            <textarea id="pipeline-user-input" class="text-input" placeholder="Enter any project or feature requirement... (Press Enter to launch all 8 agents)" onkeydown="handleInputKey(event)"></textarea>
+            <button class="btn-send" id="btn-pipeline-send" onclick="startPipelineFlow()">
+              <span>Run Pipeline</span>
+              <span>⚡</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 2. ARTIFACTS VIEWER PANE -->
+    <div id="pane-viewer" class="tab-pane">
+      <div class="viewer-layout">
+        <div class="viewer-sidebar">
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); font-weight: 700; padding: 0 8px 12px;">Saved Reports (outputs/)</div>
+          <ul id="artifact-list" style="list-style: none;"></ul>
+        </div>
+        <div class="viewer-content">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border);">
+            <div>
+              <h2 id="viewer-title" style="font-size: 22px; font-weight: 700; margin-bottom: 4px;">Feature Specification</h2>
+              <p id="viewer-meta" style="font-size: 13px; color: var(--text-muted);">outputs/features.md</p>
+            </div>
+            <button class="nav-btn" style="background: var(--bg-surface-elevated); border: 1px solid var(--border);" onclick="copyDoc()">📋 Copy Markdown</button>
+          </div>
+          <div class="step-card-body" id="viewer-rendered" style="background: transparent; max-height: none; padding: 0;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. ARCHITECTURE & WORKFLOW PANE -->
+    <div id="pane-workflow" class="tab-pane">
+      <div class="workflow-layout">
+        <h2 style="font-size: 22px; font-weight: 700; margin-bottom: 8px;">Multi-Agent Orchestration Architecture</h2>
+        <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 24px;">
+          Autonomous Sequential + Parallel pipeline flow powered by CrewAI and a 5-key Groq pool.
+        </p>
+
+        <h3 style="font-size: 13px; text-transform: uppercase; color: var(--text-dim); margin-bottom: 12px; letter-spacing: 0.08em;">Phase 1: Core Sequential Flow (Features &rarr; Architecture &rarr; Code &rarr; QA)</h3>
+        <div class="workflow-grid">
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">📋</div><h4 style="font-size: 15px; margin-bottom: 4px;">1. Feature Extractor</h4><p style="font-size: 12px; color: var(--text-muted);">Extracts &amp; prioritizes functional and non-functional requirements.</p></div>
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">🏛️</div><h4 style="font-size: 15px; margin-bottom: 4px;">2. System Architect</h4><p style="font-size: 12px; color: var(--text-muted);">Designs tech stack, DB models, ASCII diagrams, and REST endpoints.</p></div>
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">💻</div><h4 style="font-size: 15px; margin-bottom: 4px;">3. Developer</h4><p style="font-size: 12px; color: var(--text-muted);">Produces complete Python backend files with FastAPI &amp; SQLModel.</p></div>
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">🧪</div><h4 style="font-size: 15px; margin-bottom: 4px;">4. QA Tester</h4><p style="font-size: 12px; color: var(--text-muted);">Builds pytest test suites, edge case scenarios, and bug reports.</p></div>
+        </div>
+
+        <h3 style="font-size: 13px; text-transform: uppercase; color: var(--text-dim); margin: 32px 0 12px; letter-spacing: 0.08em;">Phase 2: Parallel Review Specialists (All audit Developer's output)</h3>
+        <div class="workflow-grid">
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">🛡️</div><h4 style="font-size: 15px; margin-bottom: 4px;">5. Security Reviewer</h4><p style="font-size: 12px; color: var(--text-muted);">OWASP Top 10 vulnerability scan, CWE mappings, and security fixes.</p></div>
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">⚡</div><h4 style="font-size: 15px; margin-bottom: 4px;">6. Performance Reviewer</h4><p style="font-size: 12px; color: var(--text-muted);">Identifies O(n²) bottlenecks, N+1 queries, and connection pool fixes.</p></div>
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">🧹</div><h4 style="font-size: 15px; margin-bottom: 4px;">7. Maintainability Reviewer</h4><p style="font-size: 12px; color: var(--text-muted);">Audits SOLID principles, DRY compliance, and clean code refactoring.</p></div>
+          <div class="agent-box"><div style="font-size: 28px; margin-bottom: 8px;">🎯</div><h4 style="font-size: 15px; margin-bottom: 4px;">8. Test Coverage Reviewer</h4><p style="font-size: 12px; color: var(--text-muted);">Builds coverage gap matrices and configures complete pytest testing.</p></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. TERMINAL RUNNER PANE -->
+    <div id="pane-runner" class="tab-pane">
+      <div class="runner-layout">
+        <div>
+          <h2 style="font-size: 20px; font-weight: 700; margin-bottom: 10px;">Execute via CrewAI Orchestrator</h2>
+          <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 16px;">Run the CLI crew pipeline directly with raw terminal output streaming.</p>
+          <textarea id="cli-req-input" style="width: 100%; height: 320px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm); color: #fff; padding: 14px; font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-bottom: 16px; outline: none;"></textarea>
+          <button class="btn-send" style="width: 100%; height: 48px; justify-content: center; font-size: 15px;" onclick="runCLIWorkflow()"><span>🚀 Launch Crew CLI</span></button>
+        </div>
+        <div class="terminal-box">
+          <div style="background: #0f172a; padding: 10px 16px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--border);">
+            <span style="font-size: 12px; font-family: 'JetBrains Mono'; color: var(--text-muted);">crewai_cli.log</span>
+            <button class="nav-btn" style="padding: 2px 8px; font-size: 11px;" onclick="document.getElementById('cli-term').innerText=''">Clear</button>
+          </div>
+          <div id="cli-term" style="flex: 1; padding: 16px; overflow-y: auto; font-family: 'JetBrains Mono'; font-size: 12.5px; color: #94a3b8; white-space: pre-wrap;">System ready.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let activeArtifactId = "features";
+    let artifactCache = {};
+
+    const STEP_META = [
+      { id: "features", num: 1, name: "Features", icon: "📋", role: "Agent 1: Feature Extractor" },
+      { id: "architecture", num: 2, name: "Architecture", icon: "🏛️", role: "Agent 2: System Architect" },
+      { id: "implementation", num: 3, name: "Implementation", icon: "💻", role: "Agent 3: Developer" },
+      { id: "qa_tester", num: 4, name: "QA Testing", icon: "🧪", role: "Agent 4: QA Tester" },
+      { id: "security", num: 5, name: "Security", icon: "🛡️", role: "Agent 5: Security Reviewer" },
+      { id: "performance", num: 6, name: "Performance", icon: "⚡", role: "Agent 6: Performance Reviewer" },
+      { id: "maintainability", num: 7, name: "Maintainability", icon: "🧹", role: "Agent 7: Maintainability Reviewer" },
+      { id: "test_coverage", num: 8, name: "Test Coverage", icon: "🎯", role: "Agent 8: Test Coverage Reviewer" }
+    ];
+
+    document.addEventListener("DOMContentLoaded", () => {
+      loadArtifactsList();
+      loadArtifactContent("features");
+      loadDefaultReq();
+      setupCLIStream();
+    });
+
+    function switchTab(tabId) {
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+
+      const targetPane = document.getElementById(`pane-${tabId}`);
+      if (targetPane) targetPane.classList.add("active");
+
+      const btns = document.querySelectorAll(".header-nav .nav-btn");
+      const map = { chat: 0, viewer: 1, workflow: 2, runner: 3 };
+      if (btns[map[tabId]]) btns[map[tabId]].classList.add("active");
+    }
+
+    function handleInputKey(e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        startPipelineFlow();
+      }
+    }
+
+    function quickLaunch(text) {
+      document.getElementById("pipeline-user-input").value = text;
+      startPipelineFlow();
+    }
+
+    async function startPipelineFlow() {
+      const input = document.getElementById("pipeline-user-input");
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      input.value = "";
+      const sendBtn = document.getElementById("btn-pipeline-send");
+      sendBtn.disabled = true;
+
+      const chatBox = document.getElementById("chat-stream-box");
+
+      // 1. Add User Message
+      const userMsgDiv = document.createElement("div");
+      userMsgDiv.className = "chat-msg user";
+      userMsgDiv.innerHTML = `<div class="msg-bubble">${prompt}</div>`;
+      chatBox.appendChild(userMsgDiv);
+
+      // 2. Create Dynamic Assistant Pipeline Stepper Message
+      const flowId = "flow-" + Date.now();
+      const assistantMsgDiv = document.createElement("div");
+      assistantMsgDiv.className = "chat-msg assistant";
+      assistantMsgDiv.id = flowId;
+      assistantMsgDiv.innerHTML = `
+        <div class="assistant-avatar">🧠</div>
+        <div class="assistant-body">
+          <div class="pipeline-graph-card">
+            <div class="pipeline-graph-header">
+              <div class="pipeline-graph-title">
+                <span>🚀 Autonomous 8-Agent Pipeline Execution</span>
+              </div>
+              <span class="pipeline-status-tag" id="${flowId}-status">🔄 Running Agent Pipeline...</span>
+            </div>
+
+            <!-- Stepper DAG -->
+            <div class="dag-container" id="${flowId}-stepper">
+              <div class="dag-row-label"><span>Phase 1: Sequential Flow</span></div>
+              <div class="dag-row-sequential">
+                ${[1,2,3,4].map(num => {
+                  const s = STEP_META.find(x => x.num === num);
+                  return `
+                    <div class="step-pill" id="${flowId}-pill-${s.num}" onclick="toggleStepCard('${flowId}', '${s.id}')">
+                      <span class="step-icon">${s.icon}</span>
+                      <div class="step-info">
+                        <div class="step-num">Step ${s.num}</div>
+                        <div class="step-name">${s.name}</div>
+                      </div>
+                      <span class="step-status-icon" id="${flowId}-status-icon-${s.num}">⏳</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="dag-row-label" style="margin-top: 6px;"><span>Phase 2: Parallel 3-Way Review</span></div>
+              <div class="dag-row-parallel">
+                ${[5,6,7].map(num => {
+                  const s = STEP_META.find(x => x.num === num);
+                  return `
+                    <div class="step-pill" id="${flowId}-pill-${s.num}" onclick="toggleStepCard('${flowId}', '${s.id}')">
+                      <span class="step-icon">${s.icon}</span>
+                      <div class="step-info">
+                        <div class="step-num">Step ${s.num}</div>
+                        <div class="step-name">${s.name}</div>
+                      </div>
+                      <span class="step-status-icon" id="${flowId}-status-icon-${s.num}">⏳</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="dag-row-label" style="margin-top: 6px;"><span>Phase 3: Coverage Convergence</span></div>
+              <div class="dag-row-convergence">
+                ${[8].map(num => {
+                  const s = STEP_META.find(x => x.num === num);
+                  return `
+                    <div class="step-pill" id="${flowId}-pill-${s.num}" onclick="toggleStepCard('${flowId}', '${s.id}')">
+                      <span class="step-icon">${s.icon}</span>
+                      <div class="step-info">
+                        <div class="step-num">Step ${s.num}</div>
+                        <div class="step-name">${s.name} (Coverage Synthesis &amp; Final Report)</div>
+                      </div>
+                      <span class="step-status-icon" id="${flowId}-status-icon-${s.num}">⏳</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Step Outputs Container (Accordions) -->
+            <div class="step-outputs-container" id="${flowId}-cards"></div>
+          </div>
+        </div>
+      `;
+      chatBox.appendChild(assistantMsgDiv);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      // 3. Initiate SSE Streaming Pipeline Request
+      try {
+        const response = await fetch("/api/stream-pipeline", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: prompt })
+        });
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n\n");
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              try {
+                const data = JSON.parse(line.replace("data: ", ""));
+                handlePipelineEvent(flowId, data);
+              } catch (e) {}
+            }
+          }
+        }
+      } catch (err) {
+        document.getElementById(`${flowId}-status`).innerText = "⚠️ Execution error: " + err;
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    function handlePipelineEvent(flowId, data) {
+      const chatBox = document.getElementById("chat-stream-box");
+
+      if (data.event === "step_start") {
+        const pill = document.getElementById(`${flowId}-pill-${data.step}`);
+        if (pill) {
+          pill.classList.add("active");
+          document.getElementById(`${flowId}-status-icon-${data.step}`).innerText = "🔄";
+        }
+        document.getElementById(`${flowId}-status`).innerText = `🔄 Step ${data.step}/8: ${data.name} executing...`;
+      }
+      else if (data.event === "step_complete") {
+        const pill = document.getElementById(`${flowId}-pill-${data.step}`);
+        if (pill) {
+          pill.classList.remove("active");
+          pill.classList.add("done");
+          document.getElementById(`${flowId}-status-icon-${data.step}`).innerText = "✅";
+        }
+
+        // Add / Render Step Card
+        const cardsContainer = document.getElementById(`${flowId}-cards`);
+        const stepMeta = STEP_META.find(s => s.num === data.step);
+        
+        const cardDiv = document.createElement("div");
+        cardDiv.className = "step-card";
+        cardDiv.id = `${flowId}-card-${data.id}`;
+        cardDiv.innerHTML = `
+          <div class="step-card-header" onclick="toggleCardBody('${flowId}-card-body-${data.id}')">
+            <div class="step-card-title">
+              <span>${stepMeta.icon}</span>
+              <span>Step ${data.step}: ${stepMeta.name}</span>
+              <span class="step-badge">${stepMeta.role}</span>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span style="color: var(--success); font-size: 12px; font-weight: 600;">✓ Completed</span>
+              <span style="font-size: 12px; color: var(--text-dim);">▼</span>
+            </div>
+          </div>
+          <div class="step-card-body" id="${flowId}-card-body-${data.id}">
+            ${marked.parse(data.output)}
+          </div>
+        `;
+        cardsContainer.appendChild(cardDiv);
+
+        // Highlight code
+        cardDiv.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+      else if (data.event === "pipeline_complete") {
+        const statusTag = document.getElementById(`${flowId}-status`);
+        if (statusTag) {
+          statusTag.className = "pipeline-status-tag completed";
+          statusTag.innerText = `🎉 All 8 Agents Finished (${data.elapsed_seconds}s)`;
+        }
+        loadArtifactsList();
+      }
+    }
+
+    function toggleCardBody(bodyId) {
+      const body = document.getElementById(bodyId);
+      if (body) {
+        body.style.display = body.style.display === "none" ? "block" : "none";
+      }
+    }
+
+    function toggleStepCard(flowId, stepId) {
+      const body = document.getElementById(`${flowId}-card-body-${stepId}`);
+      if (body) {
+        body.style.display = "block";
+        body.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    // Artifacts Tab
+    async function loadArtifactsList() {
+      try {
+        const res = await fetch("/api/outputs");
+        const data = await res.json();
+        const list = document.getElementById("artifact-list");
+        list.innerHTML = "";
+
+        data.outputs.forEach(item => {
+          const li = document.createElement("li");
+          li.className = `viewer-item ${item.id === activeArtifactId ? 'active' : ''}`;
+          li.onclick = () => selectArtifact(item.id, item.title, item.path);
+          li.innerHTML = `
+            <span style="font-size: 18px;">${item.icon}</span>
+            <div>
+              <div style="font-size: 13px;">${item.title}</div>
+              <div style="font-size: 11px; color: var(--text-dim);">${item.word_count} words</div>
+            </div>
+          `;
+          list.appendChild(li);
+        });
+      } catch (e) {}
+    }
+
+    async function loadArtifactContent(fileId) {
+      try {
+        const res = await fetch(`/api/output/${fileId}`);
+        const data = await res.json();
+        artifactCache[fileId] = data.content;
+        document.getElementById("viewer-rendered").innerHTML = marked.parse(data.content);
+        document.querySelectorAll('#viewer-rendered pre code').forEach(el => hljs.highlightElement(el));
+      } catch (e) {}
+    }
+
+    function selectArtifact(id, title, path) {
+      activeArtifactId = id;
+      document.getElementById("viewer-title").innerText = title;
+      document.getElementById("viewer-meta").innerText = path;
+      loadArtifactsList();
+      loadArtifactContent(id);
+    }
+
+    function copyDoc() {
+      const c = artifactCache[activeArtifactId] || "";
+      navigator.clipboard.writeText(c);
+      alert("Copied to clipboard! ✓");
+    }
+
+    async function loadDefaultReq() {
+      try {
+        const res = await fetch("/api/requirements");
+        const data = await res.json();
+        if (data.content) document.getElementById("cli-req-input").value = data.content;
+      } catch (e) {}
+    }
+
+    function setupCLIStream() {
+      const sse = new EventSource("/api/stream-logs");
+      sse.onmessage = function(e) {
+        const d = JSON.parse(e.data);
+        const t = document.getElementById("cli-term");
+        t.innerText += "\n" + d.log;
+        t.scrollTop = t.scrollHeight;
+      };
+    }
+
+    async function runCLIWorkflow() {
+      const req = document.getElementById("cli-req-input").value;
+      await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requirements: req })
+      });
+    }
+  </script>
+</body>
+</html>
