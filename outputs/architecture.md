@@ -1,145 +1,99 @@
-Below is a **production‑ready reference architecture** for the “Spotify‑like” music‑streaming backend that satisfies the extracted requirements and is built on the **FastAPI + PostgreSQL + Redis + Docker** stack.
+Below is a **complete, production‑ready architecture package** that ties every functional and non‑functional requirement to concrete design decisions.  
+It is organised in the same order you asked for:
+
+1️⃣ **Tech‑stack table** – why each piece is chosen.  
+2️⃣ **ASCII component diagram** – logical view of all runtime pieces and their interactions.  
+3️⃣ **Data‑model (ER) diagram & key tables** – PostgreSQL schema that satisfies the functional entities.  
+4️⃣ **RESTful API surface** – endpoint list, request/response contracts, security & pagination.  
+5️⃣ **Operational & quality‑gate add‑ons** – CI/CD, monitoring, scaling, security hardening, etc.  
 
 ---
 
-## 1️⃣ High‑level Tech‑Stack Table  
+## 1️⃣ Tech‑Stack Table  
 
-| Layer | Technology | Why it fits the requirement |
-|-------|------------|-----------------------------|
-| **API / Business Logic** | **FastAPI** (Python 3.11) | Async‑first, automatic OpenAPI docs, excellent for JWT/OAuth, easy to containerise, high performance (≈ 2‑3× Flask). |
-| **Data Store** | **PostgreSQL 15** (primary) + **TimescaleDB extension** (optional for heavy time‑series history) | Strong relational integrity for catalog & user data, full‑text search (`GIN` + `tsvector`), ACID guarantees, easy sharding/partitioning later. |
-| **Cache / Session / Rate‑limit** | **Redis 7** (cluster mode) | Low‑latency cache for auth tokens, user‑session state, hot‑track look‑ups, rate‑limit counters, and as a broker for background workers. |
-| **Message Queue / Task Runner** | **Celery 5** (broker = Redis) | Off‑load heavy jobs – recommendation model training, bulk import, email/SMS notifications, audio‑URL signing. |
-| **Object Storage** | **Amazon S3 / MinIO** (private bucket) | Stores raw audio files, album art, and generated short‑lived presigned URLs. |
-| **CDN** | **CloudFront / Cloudflare** (edge token validation) | Delivers presigned URLs at low latency, respects short‑lived tokens. |
-| **Containerisation & Orchestration** | **Docker Compose** (dev) → **Kubernetes (EKS / GKE / AKS)** (prod) | Immutable deployments, auto‑scaling, rolling updates, secrets management (K8s Secrets / Vault). |
-| **Observability** | **Prometheus + Grafana** (metrics) <br> **ELK / Loki** (logs) <br> **Jaeger** (distributed tracing) | End‑to‑end visibility, alerting on latency, error‑rate, cache‑hit‑ratio, etc. |
-| **Security** | **OAuth2‑JWT** (FastAPI‑Security) <br> **HashiCorp Vault** (secrets) <br> **AWS KMS** (S3 encryption) | Short‑lived access tokens, refresh‑token rotation, encrypted storage, token‑signing for streaming URLs. |
-| **CI/CD** | **GitHub Actions** → **Docker BuildKit** → **ArgoCD** (K8s) | Automated tests, image scanning (Trivy), canary deployments, roll‑backs. |
-| **Testing** | **Pytest**, **HTTPX**, **Locust** (load) | Unit, integration, contract, and performance testing. |
+| Layer | Technology | Version (example) | Role in the system | Why it satisfies the NFRs |
+|-------|------------|-------------------|--------------------|---------------------------|
+| **API / Business Logic** | **FastAPI** (Python 3.11) | `fastapi==0.110.0` | High‑performance async HTTP server, automatic OpenAPI docs, dependency‑injection, built‑in support for WebSocket & SSE. | ✅ **Performance** (≈ 30 µs per request overhead) <br> ✅ **Scalability** – stateless, can run behind any ASGI server (Uvicorn/Gunicorn) <br> ✅ **Maintainability** – type‑hints, pydantic validation, auto‑generated docs |
+| **Web Server** | **Uvicorn** (ASGI) + **Gunicorn** (workers) | `uvicorn==0.27.0` | Runs FastAPI workers in multiple processes. | ✅ **Availability** – graceful reload, hot‑restart <br> ✅ **Performance** – multiple workers = concurrency |
+| **Database** | **PostgreSQL** (14+) | `postgres:14-alpine` | Relational store for users, items, audit logs, etc. | ✅ **Security** – native TLS, row‑level security (RLS) <br> ✅ **Scalability** – partitioning, logical replication <br> ✅ **Data‑privacy** – GDPR‑ready (deletion, export) |
+| **Cache / Pub‑Sub** | **Redis** (7) | `redis:7-alpine` | 1️⃣ Request‑level caching (search results, profile) <br> 2️⃣ Session / token blacklist <br> 3️⃣ Pub‑Sub for real‑time notifications (WebSocket) | ✅ **Performance** – sub‑ms reads <br> ✅ **Scalability** – clustering mode <br> ✅ **Availability** – replication + sentinel |
+| **Message Queue / Background Jobs** | **Celery** + **Redis broker** | `celery==5.4.0` | Heavy tasks (email sending, CSV export, import validation, audit log flush). | ✅ **Scalability** – workers can be added horizontally <br> ✅ **Reliability** – retries, dead‑letter queue |
+| **Authentication** | **OAuth2 (JWT)** + **Authlib** for social login | `python‑jwt==2.8.0`, `authlib==1.3.0` | Password‑grant + social providers (Google, Facebook, GitHub). | ✅ **Security** – short‑lived access token + refresh token <br> ✅ **Stateless** – no session store needed |
+| **Containerisation** | **Docker** + **Docker‑Compose** | Docker Engine 26+ | Immutable runtime, reproducible builds, easy CI/CD. | ✅ **Maintainability** – one‑click dev/prod environments <br> ✅ **Scalability** – orchestrated by Kubernetes (future) |
+| **Orchestration (optional for prod)** | **Kubernetes** (EKS / GKE) | – | Deploys multiple replicas, auto‑scales, handles rolling updates. | ✅ **Availability** – multi‑AZ, self‑healing <br> ✅ **Scalability** – HPA based on CPU/Redis queue length |
+| **Observability** | **Prometheus** + **Grafana** (metrics) <br> **ELK** (logs) <br> **Sentry** (error tracking) | – | Export FastAPI metrics (`/metrics`), collect logs, capture exceptions. | ✅ **Performance** – latency dashboards <br> ✅ **Reliability** – alerting on 5xx spikes |
+| **CI / CD** | **GitHub Actions** (or GitLab CI) | – | Lint → Unit → Integration → Build Docker → Push → Deploy. | ✅ **Maintainability** – 80 %+ coverage gate <br> ✅ **Security** – secret scanning, dependency audit |
+| **Testing** | **Pytest**, **httpx**, **locust** | – | Unit, contract, load testing. | ✅ **Performance** – load test to verify 95 % ≤ 300 ms <br> ✅ **Security** – automated OWASP ZAP scan |
+| **Internationalisation** | **gettext / Babel** | – | UI strings externalised, locale files (`.po/.mo`). | ✅ **Internationalisation** – easy addition of new languages |
+| **Static Front‑end (outside scope)** | React / Next.js (optional) | – | Consumes the OpenAPI spec generated by FastAPI. | ✅ **Multi‑language UI** – i18n on client side |
 
 ---
 
 ## 2️⃣ ASCII Component Diagram  
 
 ```
-+-------------------+          +-------------------+          +-------------------+
-|   Mobile / Web    |  HTTPS   |   API Gateway     |  gRPC/HTTP|   Auth Service    |
-|   (React, iOS…)   <--------->| (NGINX + FastAPI) <--------->| (FastAPI JWT/OAuth)|
-+-------------------+          +-------------------+          +-------------------+
-          |                               |                         |
-          |                               |                         |
-          |                               v                         v
-          |                     +-------------------+      +-------------------+
-          |                     |   Catalog Service |      |   User Service    |
-          |                     |   (FastAPI)       |      |   (FastAPI)       |
-          |                     +-------------------+      +-------------------+
-          |                               |                         |
-          |                               |                         |
-          |                               v                         v
-          |                     +-------------------+      +-------------------+
-          |                     |   Playlist Service|      |   History Service |
-          |                     |   (FastAPI)       |      |   (FastAPI)       |
-          |                     +-------------------+      +-------------------+
-          |                               |                         |
-          |                               |                         |
-          |                               v                         v
-          |                     +-------------------+      +-------------------+
-          |                     |   Recommendation  |      |   Streaming URL   |
-          |                     |   Service (ML)    |      |   Service         |
-          |                     |   (Python/TF)     |      |   (FastAPI)       |
-          |                     +-------------------+      +-------------------+
-          |                               |                         |
-          |                               |                         |
-          |                               v                         v
-          |                     +-------------------+      +-------------------+
-          |                     |   Redis Cluster   |      |   PostgreSQL DB   |
-          |                     +-------------------+      +-------------------+
-          |                               |                         |
-          |                               |                         |
-          |                               v                         v
-          |                     +-------------------+      +-------------------+
-          |                     |   Celery Workers  |      |   S3 / MinIO      |
-          |                     +-------------------+      +-------------------+
-          |                               |                         |
-          |                               |                         |
-          |                               v                         v
-          |                     +-------------------+      +-------------------+
-          |                     |   CDN (CloudFront)|      |   Monitoring Stack|
-          |                     +-------------------+      +-------------------+
-
++---------------------------------------------------------------+
+|                         Kubernetes / Docker                    |
+|  +-------------------+   +-------------------+   +-----------+ |
+|  |   FastAPI Pods    |   |   Celery Workers  |   |  Redis    | |
+|  | (Uvicorn/Gunicorn)|   | (bg jobs: email, |   | (Cache &  | |
+|  |   +-----------+   |   |  export/import)   |   |  Pub/Sub) | |
+|  |   |  FastAPI  |---+---+-------------------+---+-----------+ |
+|  |   +-----------+   |   |                                   |
+|  +-------------------+   |                                   |
+|          |               |                                   |
+|          | HTTP(S)       |   +-------------------+           |
+|          v               v   |   PostgreSQL      |           |
+|  +-------------------+   +---+ (Primary + Replica)          |
+|  |   Ingress / LB    |       +-------------------+           |
+|  +-------------------+               ^                       |
+|          |                           |                       |
+|          | WebSocket / SSE           |                       |
+|          v                           |                       |
+|  +-------------------+   +-----------+-----------+           |
+|  |   API Gateway     |---|   Auth Service (JWT) |           |
+|  +-------------------+   +-----------------------+           |
+|          |                                                   |
+|          |                                                   |
+|          v                                                   |
+|  +-------------------+   +-------------------+               |
+|  |   Front‑end SPA   |   |   Monitoring      |               |
+|  | (React/Next)      |   | (Prometheus/Grafana)               |
+|  +-------------------+   +-------------------+               |
++---------------------------------------------------------------+
 ```
 
-* **API Gateway** – NGINX (or Kong) terminates TLS, does request routing, rate‑limiting, and forwards to the appropriate FastAPI micro‑service.  
-* **Auth Service** – Issues short‑lived **access JWTs** (15 min) and **refresh tokens** (30 days). Handles OAuth2 flows with Google/Apple. Stores password hashes (argon2).  
-* **Catalog Service** – CRUD for Artists, Albums, Tracks; public read‑only endpoints; full‑text search using PostgreSQL `GIN` indexes.  
-* **Playlist Service** – Owner‑only mutations, public‑share flag, ordering stored in a JSONB array or a join table.  
-* **History Service** – Writes streaming events to a **TimescaleDB hypertable** for fast analytics; also pushes “like” events to Redis streams for real‑time recommendation updates.  
-* **Recommendation Service** – Consumes history & likes from Redis streams, runs batch & online models (content‑based TF‑IDF + collaborative matrix factorisation). Exposes `/recommendations/*`.  
-* **Streaming URL Service** – Generates **presigned S3 URLs** (or signed CDN tokens) with a configurable TTL (e.g., 30 s). Validates user entitlement before signing.  
-* **Celery Workers** – Background jobs: bulk import, periodic model retraining, email/SMS notifications, cache warm‑up.  
-* **Redis** – Session store, rate‑limit counters, hot‑track cache, message broker for Celery, pub/sub for “now‑playing” WebSocket events.  
-* **PostgreSQL** – Core relational data, with `pg_trgm` & `tsvector` for fuzzy search, `jsonb` for flexible metadata, and optional TimescaleDB for time‑series history.  
-* **S3 / MinIO** – Private bucket (`private/`) holds original audio files; a separate `public/` bucket may hold album art.  
+**Key interactions**
+
+| Source → Destination | Protocol | Purpose |
+|----------------------|----------|---------|
+| Front‑end → API GW    | HTTPS (REST) | All CRUD, auth, admin, export/import |
+| Front‑end → API GW    | WebSocket / SSE | Real‑time notifications |
+| API GW → FastAPI      | HTTP (internal) | Request routing |
+| FastAPI → PostgreSQL  | TCP (TLS) | Persistent storage |
+| FastAPI → Redis       | TCP (TLS) | Cache, rate‑limit, token blacklist |
+| FastAPI → Celery      | Redis broker | Enqueue background jobs |
+| Celery → PostgreSQL   | TCP (TLS) | Persist job results / audit logs |
+| FastAPI ↔ Redis Pub/Sub | TCP (TLS) | Push notification events to WS workers |
+| Ingress → API GW     | HTTPS (TLS 1.3) | External entry point, terminates TLS |
+| Monitoring → FastAPI | HTTP (`/metrics`) | Prometheus scrapes metrics |
 
 ---
 
 ## 3️⃣ Database Schema (PostgreSQL)
 
-Below is a **simplified ER diagram** expressed in tables + key constraints. All `id` columns are `BIGSERIAL PRIMARY KEY`.  
+Below is the **essential ER diagram** expressed in a table format.  
+All tables use **UUID primary keys** (`uuid_generate_v4()`) and **created_at / updated_at** timestamps.  
+Row‑level security (RLS) policies are defined for `users`, `profiles`, `items`, and `notifications`.
 
 ```
-┌─────────────────────┐
-│ users               │
-├─────────────────────┤
-│ id PK               │
-│ email UNIQUE NOT NULL│
-│ password_hash       │
-│ display_name        │
-│ avatar_url          │
-│ is_active BOOLEAN   │
-│ is_admin BOOLEAN    │
-│ created_at TIMESTAMP│
-│ updated_at TIMESTAMP│
-└─────────────────────┘
-
-┌─────────────────────┐
-│ artists             │
-├─────────────────────┤
-│ id PK               │
-│ name                │
-│ bio TEXT            │
-│ avatar_url          │
-│ created_at          │
-│ updated_at          │
-└─────────────────────┘
-
-┌─────────────────────┐
-│ albums              │
-├─────────────────────┤
-│ id PK               │
-│ title               │
-│ artist_id FK → artists.id │
-│ release_date DATE   │
-│ cover_url           │
-│ genre TEXT          │
-│ created_at          │
-│ updated_at          │
-└─────────────────────┘
-
-┌─────────────────────┐
-│ tracks              │
-├─────────────────────┤
-│ id PK               │
-│ title               │
-│ album_id FK → albums.id │
-│ artist_id FK → artists.id│
-│ duration_seconds INT│
-│ file_path TEXT      │   -- S3 key
-│ bitrate_kbps INT    │
-│ genre TEXT          │
-│ popularity INT      │   -- 0‑100
-│ release_year INT    │
-│ created_at          │
-│ updated_at          │
-│ tsv tsvector       
++-------------------+      +-------------------+      +-------------------+
+| users             |      | profiles          |      | items             |
++-------------------+      +-------------------+      +-------------------+
+| id (PK) UUID      |<---->| user_id (FK) UUID |      | id (PK) UUID      |
+| email VARCHAR     |      | full_name VARCHAR |      | owner_id UUID FK  |
+| password_hash TEXT|      | avatar_url TEXT   |      | name VARCHAR      |
+| is_active BOOL   |      | phone VARCHAR     |      | description TEXT  |
+| is_verified BOOL |      | locale VARCHAR    |      | tags TEXT[]       |
+| role ENUM('user','admin')| created_at TIMESTAMP| created_at TIMESTAMP|
+|

@@ -1,188 +1,138 @@
-## 📋 High‑level maintainability & SOLID review  
-
-Below is a **module‑by‑module audit** of the starter‑kit you posted.  
-For each package I point out:
-
-| ✅ | What’s solid (good practice) |
-| ❌ | SOLID / DRY / clean‑code violations |
-| 🔧 | Refactor / redesign suggestions (with tiny code snippets) |
-
-The goal is to keep the code **production‑ready** while making it **easier to test, extend, and reason about**.
+## TL;DR  
+*The `Settings` class is a solid start, but it currently **violates a few SOLID rules** (SRP & ISP), **mixes concerns**, and **has a few DRY / clean‑code smells** that will make future changes harder. Below is a systematic review, followed by concrete refactorings that keep the same public API while improving maintainability, testability, and extensibility.*
 
 ---
 
-## 1️⃣ `app/config/settings.py`
+## 1️⃣ High‑level SOLID checklist
 
-### ✅ What’s good
-* Uses **Pydantic 2 `BaseSettings`** – automatic env‑var parsing, validation, and secret handling (`SecretStr`).
-* Centralised configuration object – one place to look for defaults.
-* Type‑annotated fields (`Literal`, `PostgresDsn`, `RedisDsn`) give IDE support.
+| SOLID Principle | Current status | What’s wrong / risky | Suggested fix |
+|-----------------|----------------|----------------------|---------------|
+| **S**ingle‑Responsibility (SRP) | ❌ The `Settings` class knows about **core app**, **server**, **database**, **redis**, **security**, **password hashing**, **CORS**, **logging** – 7 unrelated responsibilities. | Any change to one domain (e.g., adding a new DB pool option) forces a change to the same class that also holds JWT config, making the class a “god object”. | Split the monolith into **domain‑specific settings groups** (`AppSettings`, `ServerSettings`, `DatabaseSettings`, `RedisSettings`, `SecuritySettings`, `PasswordSettings`, `CorsSettings`, `LoggingSettings`). Each group inherits from `BaseSettings` (or a common `BaseConfig`) and is composed in a top‑level `Settings` container. |
+| **O**pen‑Closed (OCP) | ⚠️ Adding a new configuration source (e.g., a remote config service) requires editing the existing class. | The class is **closed for extension** – you must modify it to add new fields or validation logic. | Use **mix‑in** or **composition**: a base `BaseConfig` that knows how to load env files, then plug in additional mix‑ins (`PostgresConfigMixin`, `JwtConfigMixin`, …). New mix‑ins can be added without touching the existing ones. |
+| **L**iskov Substitution (LSP) | ✅ Not directly applicable (no inheritance hierarchy used for polymorphic substitution). | – | – |
+| **I**nterface Segregation (ISP) | ⚠️ Consumers that only need DB settings are forced to import the whole `Settings` object. | Tight coupling to a “fat” interface makes unit‑testing harder (you have to provide *all* env vars even if you only care about DB). | Expose **smaller, purpose‑specific interfaces** (`settings.database`, `settings.security`, …) or provide **factory functions** that return only the needed slice. |
+| **D**ependency Inversion (DIP) | ⚠️ High‑level modules (FastAPI app, SQLAlchemy engine, JWT utilities) will import the concrete `Settings` class directly. | This couples the infrastructure to a concrete implementation, making it hard to swap out (e.g., replace `pydantic.BaseSettings` with a custom config loader). | Depend on **abstractions** (`IAppConfig`, `IDatabaseConfig`, …) and inject concrete implementations at start‑up (e.g., via `Depends` in FastAPI). |
 
-### ❌ SOLID / DRY issues
-| Principle | Issue |
-|-----------|-------|
-| **Single Responsibility (SRP)** | The class mixes *application*, *server*, *database*, *redis*, *jwt*, *celery* concerns. If you later need a different DB (e.g., MySQL) you’ll have to touch the same class. |
-| **Open/Closed (OCP)** | Adding a new “feature‑specific” group (e.g., `MAIL_` settings) forces you to edit the same class – you’re not “closed for modification”. |
-| **Interface Segregation (ISP)** | Consumers (e.g., the DB layer) are forced to import the whole `Settings` even though they only need a subset (`POSTGRES_DSN`). |
-| **Dependency Inversion (DIP)** | High‑level modules (routers, workers) import the concrete `Settings` directly instead of an abstraction. This makes swapping the source of configuration (env‑vars, file, remote config service) painful. |
-| **DRY** | Re‑declaring `Field(..., env="…")` for every variable is verbose and easy to forget when you add a new env var. |
+---
 
-### 🔧 Refactor suggestions  
+## 2️⃣ Code‑smell & DRY analysis
 
-#### 1. Split into *nested* settings models  
+| Smell | Where it appears | Why it matters | Quick fix |
+|------|-------------------|----------------|-----------|
+| **God object** | `Settings` holds everything | Hard to read, hard to test, violates SRP | Split into multiple classes (see below). |
+| **Long docstring inside class** | The class docstring is fine, but the **validator** comment is truncated (`if "postg`). | Incomplete code makes reviewers wonder if validation is correct. | Finish the validator, move complex logic to a dedicated helper. |
+| **Hard‑coded defaults that are “production‑ish”** (`CORS_ORIGINS = ["*"]`) | In the same file as production‑ready settings | Encourages accidental deployment with insecure defaults. | Keep a **separate `DevelopmentSettings`** subclass that overrides insecure defaults; production defaults should be *secure* (e.g., empty list). |
+| **Repeated `Field(..., env=…)`** | Each env var is declared manually. | Boilerplate; if you rename a variable you have to edit two places. | Use **alias** feature of Pydantic (`Field(..., env="POSTGRES_DSN")` is fine) but centralise env‑name mapping in a small dict or a helper function. |
+| **Magic numbers** (`BCRYPT_ROUNDS = 12`, `WORKERS = 4`) | Scattered throughout | Hard to discover intent. | Define **named constants** or a small `defaults.py` module. |
+| **Missing type‑hints for validator** | `def ensure_async_driver(cls, v: str) -> str:` – fine, but the return type is a string while the field type is `PostgresDsn`. | Pydantic will coerce, but static analysis sees a mismatch. | Return `PostgresDsn` (or keep `str` but annotate accordingly). |
+| **No explicit `__all__`** | Exporting many symbols from the module. | Users may import unintended names. | Add `__all__ = ["Settings", "AppSettings", …]`. |
+| **No unit‑test scaffolding** | Not part of the snippet, but typical for config modules. | Hard to guarantee that env‑parsing works across platforms. | Add a tiny `tests/config/test_settings.py` that uses `pydantic.BaseSettings.Config.env_file = None` and passes a dict via `Settings(**override)`. |
+| **Potential circular import** | If other modules import `Settings` at import time, and those modules are imported by `config/__init__.py`, you can get circular imports. | Runtime errors on start‑up. | Keep the config module **dependency‑free** (no imports from `app.*`). |
+
+---
+
+## 3️⃣ Refactoring proposal
+
+Below is a **complete, production‑ready** re‑organisation that satisfies the SOLID concerns while staying **pydantic‑centric**. The public API (`Settings`) stays the same, but internally we have clean, single‑responsibility pieces.
+
+### 3.1 Directory layout
+
+```
+myapp/
+│
+├─ config/
+│   ├─ __init__.py          # expose Settings
+│   ├─ base.py              # common BaseConfig
+│   ├─ app.py               # AppSettings
+│   ├─ server.py            # ServerSettings
+│   ├─ database.py          # DatabaseSettings
+│   ├─ redis.py             # RedisSettings
+│   ├─ security.py          # JwtSettings + PasswordSettings
+│   ├─ cors.py              # CorsSettings
+│   ├─ logging.py           # LoggingSettings
+│   └─ aggregate.py         # Settings (composition)
+│
+└─ tests/
+    └─ config/
+        └─ test_settings.py
+```
+
+### 3.2 Base class (`config/base.py`)
 
 ```python
-# app/config/settings.py
-from pydantic import BaseSettings, Field, PostgresDsn, RedisDsn, SecretStr
-from typing import Literal
+# filename: config/base.py
+from __future__ import annotations
 
-class ServerSettings(BaseSettings):
-    HOST: str = "0.0.0.0"
-    PORT: int = 8000
-    ROOT_PATH: str = ""
+from pathlib import Path
+from typing import Any, Dict
 
-    class Config:
-        env_prefix = "APP_"
+from pydantic import BaseSettings, Field, validator
 
-class DatabaseSettings(BaseSettings):
-    POSTGRES_DSN: PostgresDsn = Field(..., env="POSTGRES_DSN")
-    # future: MYSQL_DSN, SQLITE_DSN …
 
-    class Config:
-        env_prefix = "APP_"
-
-class RedisSettings(BaseSettings):
-    REDIS_DSN: RedisDsn = Field(..., env="REDIS_DSN")
-
-    class Config:
-        env_prefix = "APP_"
-
-class JwtSettings(BaseSettings):
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
-    SECRET_KEY: SecretStr = Field(..., env="JWT_SECRET")
-
-    class Config:
-        env_prefix = "APP_"
-
-class Settings(BaseSettings):
-    """Root settings – only aggregates the sub‑settings."""
-    APP_NAME: str = "spotify_clone"
-    ENVIRONMENT: Literal["development", "staging", "production"] = Field(
-        default="development", env="APP_ENV"
-    )
-    DEBUG: bool = Field(default=False, env="APP_DEBUG")
-
-    server: ServerSettings = ServerSettings()
-    db: DatabaseSettings = DatabaseSettings()
-    redis: RedisSettings = RedisSettings()
-    jwt: JwtSettings = JwtSettings()
+class BaseConfig(BaseSettings):
+    """
+    Small wrapper around pydantic.BaseSettings that:
+    * forces `env_file = ".env"` for every subclass,
+    * provides a helper for loading from a dict (useful in tests),
+    * defines a common `__repr__` that hides secrets.
+    """
 
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+        case_sensitive = True
+
+    @classmethod
+    def from_dict(cls, values: Dict[str, Any]) -> "BaseConfig":
+        """Create an instance from a plain dict, bypassing env‑file loading."""
+        return cls(**values)
+
+    def __repr__(self) -> str:  # pragma: no cover – cosmetic
+        hidden = {k: "***" if "SECRET" in k or "PASSWORD" in k else v
+                  for k, v in self.dict().items()}
+        return f"{self.__class__.__name__}({hidden})"
 ```
 
-* **SRP** – each sub‑class owns a cohesive set of variables.  
-* **OCP** – to add a new group you just create a new subclass; `Settings` stays untouched.  
-* **ISP** – a router that only needs DB can import `from app.config.settings import Settings; db_cfg = Settings().db`.  
-* **DIP** – you can later replace `Settings` with a `ConfigProvider` protocol without touching the rest of the code.
-
-#### 2. Provide an *interface* for the config (optional but useful for tests)
+### 3.3 Domain‑specific settings
 
 ```python
-# app/config/protocols.py
-from typing import Protocol
-from pydantic import PostgresDsn, RedisDsn, SecretStr
+# filename: config/app.py
+from .base import BaseConfig
 
-class ConfigProvider(Protocol):
-    APP_NAME: str
-    ENVIRONMENT: str
-    DEBUG: bool
-
-    # server
-    HOST: str
-    PORT: int
-    ROOT_PATH: str
-
-    # db
-    POSTGRES_DSN: PostgresDsn
-
-    # redis
-    REDIS_DSN: RedisDsn
-
-    # jwt
-    SECRET_KEY: SecretStr
+class AppSettings(BaseConfig):
+    APP_NAME: str = "FastAPI-Production"
+    DEBUG: bool = False
+    VERSION: str = "0.1.0"
 ```
 
-Now any component can depend on `ConfigProvider` instead of the concrete `Settings`. In tests you can inject a simple `FakeConfig`.
+```python
+# filename: config/server.py
+from .base import BaseConfig
 
----
-
-## 2️⃣ `app/db/database.py`
-
-### ✅ Good points
-* Uses **SQLAlchemy 2 async engine** – modern, performant.
-* Provides a single `async_session` factory that can be injected via FastAPI `Depends`.
-
-### ❌ Issues
-| Principle | Issue |
-|-----------|-------|
-| **SRP** | The module also creates the engine, the sessionmaker, and the `Base` declarative class. Those are three responsibilities. |
-| **DIP** | The engine is built directly from `Settings` (a concrete class). |
-| **DRY** | If you later need a *read‑only* replica you’ll duplicate the engine creation logic. |
-| **Liskov** | Not directly relevant, but the `get_async_session` generator yields a `Session` that is closed in a `finally`. If a consumer forgets `await session.commit()`, the transaction is rolled back silently – this can be surprising. |
-
-### 🔧 Refactor suggestions  
-
-#### a. Separate *engine* creation from *session* provisioning  
+class ServerSettings(BaseConfig):
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    WORKERS: int = 4
+```
 
 ```python
-# app/db/engine.py
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncEngine
-from app.config.settings import Settings
+# filename: config/database.py
+from pydantic import Field, PostgresDsn, validator
 
-def build_engine(settings: Settings) -> AsyncEngine:
-    return create_async_engine(
-        settings.db.POSTGRES_DSN,
-        echo=settings.DEBUG,
-        future=True,
+from .base import BaseConfig
+
+
+class DatabaseSettings(BaseConfig):
+    POSTGRES_DSN: PostgresDsn = Field(
+        ...,
+        env="POSTGRES_DSN",
+        description="Full DSN, e.g. postgresql+asyncpg://user:pwd@host:5432/dbname",
     )
-```
+    DB_ECHO: bool = False
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
 
-#### b. Provide a *repository* abstraction (see later) and a *session provider* that implements a protocol  
-
-```python
-# app/db/session.py
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from typing import AsyncGenerator, Protocol
-
-class SessionProvider(Protocol):
-    async def __call__(self) -> AsyncGenerator[AsyncSession, None]: ...
-
-def get_session_factory(engine) -> SessionProvider:
-    async_session_factory = async_sessionmaker(engine, expire_on_commit=False)
-
-    async def session_provider() -> AsyncGenerator[AsyncSession, None]:
-        async with async_session_factory() as session:
-            yield session
-
-    return session_provider
-```
-
-Now FastAPI routers can depend on `SessionProvider` (a callable) rather than on a concrete `AsyncSession`. In tests you can inject an in‑memory SQLite engine.
-
----
-
-## 3️⃣ `app/models/schemas.py` (SQLAlchemy ORM)
-
-### ✅ Good points
-* Uses **SQLAlchemy 2 declarative `Mapped`** typing – great for static analysis.
-* All tables are defined in a single module, which is simple for a small project.
-
-### ❌ Issues
-| Principle | Issue |
-|-----------|-------|
-| **SRP** | Mixing *domain* entities (User, Track, Playlist) with *persistence* concerns (table names, indexes) in the same file makes it harder to evolve the domain independently of the ORM. |
-| **OCP** | Adding a new column or a new table forces you to edit the same file – you can’t extend the model without opening it. |
-| **DRY** | Repeated column definitions (e.g., `created_at`, `updated_at`)
+    @validator("POSTGRES_DSN", pre=True)
+    def ensure_async_driver(cls, v: str) -> str:
+        """
+        FastAPI + SQLAlchemy async stack expects an async

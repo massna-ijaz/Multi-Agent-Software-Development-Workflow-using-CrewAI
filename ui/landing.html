@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentForge — Autonomous AI Software Engineering Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07060e;
+      --bg-card: #0f0e1a;
+      --bg-card-hover: #161428;
+      --border: rgba(124, 58, 237, 0.18);
+      --border-light: rgba(124, 58, 237, 0.35);
+      --violet: #7c3aed;
+      --violet-light: #a78bfa;
+      --violet-glow: rgba(124, 58, 237, 0.25);
+      --text: #f4f1ff;
+      --text-muted: #9992b8;
+      --text-dim: #5e5880;
+      --green: #10b981;
+      --radius: 14px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: #2d2850; border-radius: 3px; }
+
+    /* ── Noise texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ── Grid lines bg ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─────────────────────── NAVBAR ─────────────────────── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 48px;
+      background: rgba(7, 6, 14, 0.8);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+
+    .nav-logo {
+      width: 36px;
+      height: 36px;
+    }
+
+    .nav-brand-name {
+      font-size: 18px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #fff 0%, var(--violet-light) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: color 0.2s;
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .btn-nav-cta {
+      background: var(--violet);
+      color: #fff;
+      border: none;
+      padding: 9px 22px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+      box-shadow: 0 4px 20px rgba(124, 58, 237, 0.35);
+    }
+    .btn-nav-cta:hover {
+      background: #6d28d9;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 28px rgba(124, 58, 237, 0.5);
+    }
+
+    /* ─────────────────────── HERO ─────────────────────── */
+    .hero {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 120px 24px 80px;
+      overflow: hidden;
+    }
+
+    /* Glow orbs */
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: 20%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 700px;
+      height: 400px;
+      background: radial-gradient(ellipse at center, rgba(124,58,237,0.2) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(124, 58, 237, 0.12);
+      border: 1px solid var(--border-light);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--violet-light);
+      margin-bottom: 28px;
+      letter-spacing: 0.02em;
+    }
+
+    .hero-badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--violet-light);
+      box-shadow: 0 0 8px var(--violet-light);
+      animation: blink 2s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .hero-title {
+      font-size: clamp(42px, 6vw, 76px);
+      font-weight: 900;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      margin-bottom: 24px;
+    }
+
+    .hero-title-line1 { color: #fff; display: block; }
+    .hero-title-line2 {
+      display: block;
+      background: linear-gradient(135deg, #a78bfa 0%, #c084fc 40%, #f0abfc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-desc {
+      max-width: 560px;
+      font-size: 18px;
+      line-height: 1.65;
+      color: var(--text-muted);
+      margin-bottom: 48px;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: linear-gradient(135deg, #7c3aed, #6d28d9);
+      color: #fff;
+      border: none;
+      padding: 15px 32px;
+      border-radius: var(--radius);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+      box-shadow: 0 8px 32px rgba(124, 58, 237, 0.4);
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 40px rgba(124, 58, 237, 0.55);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border-light);
+      padding: 15px 28px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: rgba(167,139,250,0.5);
+      background: rgba(124,58,237,0.06);
+    }
+
+    /* ── Pipeline visual ── */
+    .hero-pipeline {
+      margin-top: 72px;
+      width: 100%;
+      max-width: 800px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 32px;
+      box-shadow: 0 40px 100px rgba(0,0,0,0.6), 0 0 0 1px rgba(124,58,237,0.1);
+      position: relative;
+    }
+
+    .pipeline-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 20px;
+      text-align: left;
+    }
+
+    .pipeline-agents {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .pipeline-agents-row2 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .agent-pill {
+      background: rgba(124,58,237,0.08);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 10px;
+      text-align: center;
+      transition: all 0.2s;
+    }
+
+    .agent-pill:hover {
+      border-color: var(--border-light);
+      background: rgba(124,58,237,0.14);
+    }
+
+    .agent-pill-icon { font-size: 20px; margin-bottom: 5px; }
+    .agent-pill-name {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* status dots animation */
+    .agent-pill.active { border-color: var(--violet); }
+    .agent-pill.done { border-color: rgba(16,185,129,0.5); }
+
+    /* ─────────────────────── STATS ─────────────────────── */
+    .stats {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: center;
+      gap: 48px;
+      padding: 40px 24px 80px;
+      flex-wrap: wrap;
+    }
+
+    .stat-item { text-align: center; }
+    .stat-num {
+      font-size: 40px;
+      font-weight: 900;
+      background: linear-gradient(135deg, #fff, var(--violet-light));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .stat-label {
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    /* ─────────────────────── FEATURES ─────────────────────── */
+    section {
+      position: relative;
+      z-index: 1;
+    }
+
+    .section-header {
+      text-align: center;
+      padding: 0 24px 56px;
+    }
+
+    .section-tag {
+      display: inline-block;
+      background: rgba(124,58,237,0.12);
+      color: var(--violet-light);
+      border: 1px solid var(--border-light);
+      border-radius: 100px;
+      padding: 5px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      letter-spacing: 0.05em;
+    }
+
+    .section-title {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: #fff;
+      margin-bottom: 14px;
+    }
+
+    .section-desc {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 500px;
+      margin: 0 auto;
+      line-height: 1.65;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 20px;
+      padding: 0 48px 80px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      transition: all 0.25s;
+      cursor: default;
+    }
+
+    .feature-card:hover {
+      border-color: var(--border-light);
+      transform: translateY(-3px);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4), 0 0 0 1px rgba(124,58,237,0.15);
+    }
+
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: rgba(124,58,237,0.15);
+      border: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 16px;
+    }
+
+    .feature-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+
+    .feature-desc {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* ─────────────────────── HOW IT WORKS ─────────────────────── */
+    .how-it-works {
+      padding: 0 48px 100px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .steps-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-top: 4px;
+      position: relative;
+    }
+
+    .steps-row::before {
+      content: '';
+      position: absolute;
+      top: 36px;
+      left: calc(16.666% + 24px);
+      right: calc(16.666% + 24px);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--violet), transparent);
+    }
+
+    .step-item {
+      text-align: center;
+      padding: 32px 24px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .step-num-badge {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: rgba(124,58,237,0.15);
+      border: 2px solid var(--violet);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--violet-light);
+      margin: 0 auto 20px;
+    }
+
+    .step-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+
+    .step-desc {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* ─────────────────────── CTA BANNER ─────────────────────── */
+    .cta-banner {
+      margin: 0 48px 80px;
+      max-width: 1100px;
+      margin-left: auto;
+      margin-right: auto;
+      background: linear-gradient(135deg, rgba(124,58,237,0.2) 0%, rgba(109,40,217,0.12) 100%);
+      border: 1px solid var(--border-light);
+      border-radius: 24px;
+      padding: 64px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .cta-banner::before {
+      content: '';
+      position: absolute;
+      top: -60px;
+      right: -60px;
+      width: 300px;
+      height: 300px;
+      background: radial-gradient(circle, rgba(124,58,237,0.25) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .cta-title {
+      font-size: clamp(26px, 3.5vw, 42px);
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 14px;
+      letter-spacing: -0.02em;
+    }
+
+    .cta-desc {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 480px;
+      margin: 0 auto 36px;
+      line-height: 1.65;
+    }
+
+    /* ─────────────────────── FOOTER ─────────────────────── */
+    footer {
+      position: relative;
+      z-index: 1;
+      border-top: 1px solid var(--border);
+      padding: 32px 48px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+
+    .footer-copy {
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    /* ─────────────────────── ANIMATIONS ─────────────────────── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-badge, .hero-title, .hero-desc, .hero-actions {
+      animation: fadeUp 0.7s ease both;
+    }
+    .hero-title { animation-delay: 0.1s; }
+    .hero-desc { animation-delay: 0.2s; }
+    .hero-actions { animation-delay: 0.3s; }
+    .hero-pipeline { animation: fadeUp 0.8s ease 0.4s both; }
+
+    @media (max-width: 768px) {
+      nav { padding: 14px 20px; }
+      .nav-links { display: none; }
+      .features-grid { padding: 0 20px 60px; }
+      .how-it-works { padding: 0 20px 80px; }
+      .steps-row { grid-template-columns: 1fr; }
+      .steps-row::before { display: none; }
+      .cta-banner { margin: 0 20px 60px; padding: 40px 24px; }
+      footer { padding: 24px 20px; }
+      .pipeline-agents, .pipeline-agents-row2 { grid-template-columns: repeat(4, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav>
+    <a href="/" class="nav-brand">
+      <svg class="nav-logo" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" fill="rgba(124,58,237,0.15)" stroke="#7c3aed" stroke-width="1.5"/>
+        <circle cx="18" cy="18" r="5" fill="#7c3aed"/>
+        <line x1="18" y1="13" x2="18" y2="7" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="18" y1="23" x2="18" y2="29" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="13.5" y1="15.5" x2="8.5" y2="12.5" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="22.5" y1="20.5" x2="27.5" y2="23.5" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="13.5" y1="20.5" x2="8.5" y2="23.5" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="22.5" y1="15.5" x2="27.5" y2="12.5" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+      <span class="nav-brand-name">AgentForge</span>
+    </a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="/login" class="btn-nav-cta">Get Started →</a>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-badge">
+      <span class="hero-badge-dot"></span>
+      8 Specialized AI Agents · Powered by Groq
+    </div>
+
+    <h1 class="hero-title">
+      <span class="hero-title-line1">Build Production Software</span>
+      <span class="hero-title-line2">With an AI Engineering Team</span>
+    </h1>
+
+    <p class="hero-desc">
+      Type one prompt. Watch 8 specialized agents autonomously design, code, test, secure, and review your software — in real time.
+    </p>
+
+    <div class="hero-actions">
+      <a href="/login" class="btn-primary">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M9 1.5L16.5 9L9 16.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M1.5 9H16.5" stroke="white" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        Start Building Free
+      </a>
+      <a href="#how-it-works" class="btn-ghost">See how it works</a>
+    </div>
+
+    <!-- Pipeline Visual -->
+    <div class="hero-pipeline">
+      <div class="pipeline-label">🔄 Live Pipeline — 8-Agent Autonomous Flow</div>
+      <div class="pipeline-agents">
+        <div class="agent-pill done"><div class="agent-pill-icon">📋</div><div class="agent-pill-name">Requirements</div></div>
+        <div class="agent-pill done"><div class="agent-pill-icon">🏛️</div><div class="agent-pill-name">Architect</div></div>
+        <div class="agent-pill active"><div class="agent-pill-icon">💻</div><div class="agent-pill-name">Developer</div></div>
+        <div class="agent-pill"><div class="agent-pill-icon">🧪</div><div class="agent-pill-name">QA Tester</div></div>
+      </div>
+      <div class="pipeline-agents-row2">
+        <div class="agent-pill"><div class="agent-pill-icon">🛡️</div><div class="agent-pill-name">Security</div></div>
+        <div class="agent-pill"><div class="agent-pill-icon">⚡</div><div class="agent-pill-name">Performance</div></div>
+        <div class="agent-pill"><div class="agent-pill-icon">🧹</div><div class="agent-pill-name">Clean Code</div></div>
+        <div class="agent-pill"><div class="agent-pill-icon">🎯</div><div class="agent-pill-name">Coverage</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="stat-item">
+      <div class="stat-num">8</div>
+      <div class="stat-label">Specialized AI Agents</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num">3</div>
+      <div class="stat-label">Pipeline Phases</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num">5×</div>
+      <div class="stat-label">Groq API Key Pool</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num">∞</div>
+      <div class="stat-label">Project Types</div>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="section-header">
+      <div class="section-tag">CAPABILITIES</div>
+      <h2 class="section-title">Everything a software team does —<br>done by AI agents</h2>
+      <p class="section-desc">Each agent is a specialist. Together they cover the full engineering lifecycle.</p>
+    </div>
+
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon">📋</div>
+        <div class="feature-title">Requirements Engineering</div>
+        <div class="feature-desc">Extracts prioritized functional & non-functional requirements, user roles, data entities, and acceptance criteria from your prompt.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🏛️</div>
+        <div class="feature-title">System Architecture</div>
+        <div class="feature-desc">Designs production-grade backend with FastAPI, PostgreSQL, Redis, and Docker. Produces ASCII diagrams and API endpoint specs.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">💻</div>
+        <div class="feature-title">Code Generation</div>
+        <div class="feature-desc">Writes clean Python backend code with ORM models, Pydantic schemas, JWT auth, and fully structured API routers.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🧪</div>
+        <div class="feature-title">QA Testing</div>
+        <div class="feature-desc">Generates pytest unit & integration test suites, edge case scenarios, and a severity-ranked bug report.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🛡️</div>
+        <div class="feature-title">Security Audit</div>
+        <div class="feature-desc">OWASP Top 10 vulnerability scan with CWE mappings, SQL injection detection, and hardened remediation code.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">⚡</div>
+        <div class="feature-title">Performance Review</div>
+        <div class="feature-desc">Identifies N+1 query bottlenecks, algorithmic complexity issues, missing DB indexes, and async optimization opportunities.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🧹</div>
+        <div class="feature-title">Clean Code Audit</div>
+        <div class="feature-desc">Reviews for SOLID principles compliance, DRY violations, module coupling, and delivers actionable refactoring recommendations.</div>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">🎯</div>
+        <div class="feature-title">Coverage Analysis</div>
+        <div class="feature-desc">Synthesizes all agent findings into a test coverage gap matrix and proposes refactorings for 100% critical path coverage.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="how-it-works">
+    <div class="section-header">
+      <div class="section-tag">HOW IT WORKS</div>
+      <h2 class="section-title">Three steps to production-ready code</h2>
+      <p class="section-desc">No configuration. No setup. Just describe what you want to build.</p>
+    </div>
+
+    <div class="how-it-works">
+      <div class="steps-row">
+        <div class="step-item">
+          <div class="step-num-badge">1</div>
+          <div class="step-title">Describe your project</div>
+          <div class="step-desc">Type a plain-English description of the software you want to build — an API, an app, a feature, anything.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num-badge">2</div>
+          <div class="step-title">Watch agents work</div>
+          <div class="step-desc">8 AI agents activate in sequence and parallel, each performing their specialized role in real time with live status updates.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num-badge">3</div>
+          <div class="step-title">Download your deliverables</div>
+          <div class="step-desc">Get 8 detailed engineering documents — from architecture diagrams to security audits — ready to use in your codebase.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA BANNER -->
+  <div class="cta-banner">
+    <h2 class="cta-title">Ready to build your next project?</h2>
+    <p class="cta-desc">Sign in with Google and launch your first 8-agent pipeline in under 60 seconds.</p>
+    <a href="/login" class="btn-primary" style="font-size: 17px; padding: 16px 40px;">
+      Get Started — It's Free
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+        <path d="M9 1.5L16.5 9L9 16.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M1.5 9H16.5" stroke="white" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </a>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <a href="/" class="footer-brand">
+      <svg width="24" height="24" viewBox="0 0 36 36" fill="none">
+        <polygon points="18,2 32,10 32,26 18,34 4,26 4,10" fill="rgba(124,58,237,0.15)" stroke="#7c3aed" stroke-width="1.5"/>
+        <circle cx="18" cy="18" r="5" fill="#7c3aed"/>
+      </svg>
+      <span style="font-size:15px; font-weight:700; color:#fff;">AgentForge</span>
+    </a>
+    <p class="footer-copy">© 2025 AgentForge · Powered by CrewAI + Groq</p>
+  </footer>
+
+</body>
+</html>

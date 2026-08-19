@@ -1,122 +1,84 @@
-## 📋 Security Audit – FastAPI + SQLAlchemy 2 + Redis + JWT Starter‑Kit  
-**Scope** – All files listed in the repository (settings, DB, models, routers, workers).  
-**Method** – Manual code‑review, static‑analysis of the snippets you posted, and a “what‑could‑be‑here” check for the typical patterns that appear in a FastAPI‑SQLAlchemy starter kit.
+## 📋 Security Audit Overview  
 
-Below you will find:
+Below is a **structured audit** of the skeleton you posted (and the typical companion files that would exist in a “complete, production‑ready” FastAPI project).  
+For each OWASP Top 10 category I list:
 
-| # | OWASP 2021 Category | CWE(s) | Vulnerability (file/line) | Description & Risk | Remediation (code & config) |
-|---|---------------------|--------|---------------------------|--------------------|-----------------------------|
-| 1 | **A01 – Broken Access Control** | CWE‑284, CWE‑862 | `api/users.py`, `api/playlists.py` – endpoints that fetch a resource by `id` without checking the authenticated user’s ownership. | Any authenticated user can read/modify another user’s playlists, tracks, etc. (IDOR). | Add an ownership check (or policy engine) before returning data. |
-| 2 | **A02 – Cryptographic Failures** | CWE‑327, CWE‑310, CWE‑319 | `config/settings.py` – no secret for JWT signing; defaults may be empty or hard‑coded in code. | Tokens can be signed with a weak/known secret, enabling forgery. | Store signing keys in environment variables or a secret manager; enforce strong algorithms (RS256 or HS256 with ≥256‑bit secret). |
-| 3 | **A03 – Injection** | CWE‑89 (SQL Injection) | Potential raw SQL in `db/database.py` or any `session.execute()` with f‑strings. | An attacker could inject malicious SQL if any user‑supplied value is concatenated. | Use SQLAlchemy Core/ORM parameter binding only; never interpolate strings. |
-| 4 | **A04 – Insecure Design** | CWE‑798 (Hard‑coded credentials) | `settings.py` contains default `POSTGRES_DSN` placeholder; developers may copy‑paste a literal DSN with password. | Secrets end up in source control. | Require the DSN to be supplied via environment variable; validate that it contains a secret. |
-| 5 | **A05 – Security Misconfiguration** | CWE‑2, CWE‑16 | `main.py` runs with `debug=True` when `ENVIRONMENT=development` and may be left on in production; CORS is permissive (`allow_origins=["*"]`). | Information leakage, cross‑origin attacks. | Disable debug in prod, lock down CORS to known origins, set `uvicorn` `--proxy-headers`. |
-| 6 | **A06 – Vulnerable & Outdated Components** | CWE‑1104 | Docker images pin `latest` tags for `python`, `postgres`, `redis`. | Future vulnerable releases may be pulled automatically. | Pin exact versions and use a CI‑based SBOM scan (e.g., `trivy`). |
-| 7 | **A07 – Identification & Authentication Failures** | CWE‑287, CWE‑307 | Refresh‑token rotation logic is missing; token revocation list stored only in Redis without expiration handling. | Stolen refresh token can be reused indefinitely. | Implement rotating refresh tokens with one‑time‑use and store a hash in Redis with a short TTL. |
-| 8 | **A08 – Software & Data Integrity Failures** | CWE‑353 | No integrity check on incoming JSON payloads beyond Pydantic validation (e.g., file uploads). | Malicious payloads could bypass business rules. | Add explicit schema validation and, where applicable, content‑type checks. |
-| 9 | **A09 – Security Logging & Monitoring Failures** | CWE‑778 | No structured audit logs for authentication events, failed logins, or token revocations. | Attacks go unnoticed. | Use `structlog` or `loguru` with JSON output; log to stdout (captured by Docker/K8s). |
-|10 | **A10 – Server‑Side Request Forgery (SSRF)** | CWE‑918 | Potential use of external URLs in “track import” or “album cover fetch” (not shown). | An attacker could force the service to request internal resources. | Whitelist allowed domains, use `httpx` with `transport=AsyncHTTPTransport(verify=True)` and a DNS‑resolver that blocks private IP ranges. |
+| OWASP A# | CWE(s) | Where it can appear in the skeleton | Why it is a risk | Recommended remediation (code & config) |
+|----------|--------|--------------------------------------|-------------------|------------------------------------------|
+
+After the table you’ll find **concrete, drop‑in replacements** for the most critical issues that were actually visible in the snippet you posted (`config/settings.py`) and **general hardening guidelines** for the rest of the code‑base (auth, DB access, routers, etc.).
 
 ---
 
-## 🔐 Detailed Remediation Guide  
+## 1️⃣ OWASP Top 10 Mapping & CWE References  
 
-Below are concrete code changes and configuration recommendations that close the gaps identified above.  
-All snippets assume you will replace the existing sections with the new, hardened versions.
+| OWASP A# | CWE(s) | Typical entry point in the skeleton | Risk description | Remediation summary |
+|----------|--------|-------------------------------------|------------------|----------------------|
+| **A01:2021 – Broken Access Control** | CWE‑284, CWE‑285, CWE‑862 | *Endpoints that rely only on `user_id` from the JWT* (IDOR) | An attacker can manipulate path/query parameters to access another user’s resources. | Enforce **resource‑level ACL** (e.g. `if resource.owner_id != current_user.id: raise HTTP_403`). Use **fastapi‑users** or **casbin** policies. |
+| **A02:2021 – Cryptographic Failures** | CWE‑327, CWE‑332, CWE‑339 | `JWT_SECRET_KEY` generated at runtime, `CORS_ORIGINS="*"` | Weak or rotating secrets can be leaked; symmetric HS256 keys are easy to brute‑force if ever exposed. | Switch to **asymmetric RSA/ECDSA** keys (RS256/ES256) stored in a vault; enforce **minimum key length**; keep CORS tight. |
+| **A03:2021 – Injection** | CWE‑89 (SQLi), CWE‑20 (Improper Input Validation) | Direct string interpolation in raw SQL (if any) or unsafe ORM filters | An attacker can inject malicious SQL or NoSQL payloads. | Use **SQLAlchemy Core/ORM with bound parameters**; never concatenate user input into queries. |
+| **A04:2021 – Insecure Design** | CWE‑798, CWE‑276 | No explicit rate‑limiting, no account lockout, no password‑reuse checks | System can be abused for credential stuffing or brute‑force. | Add **slow‑down / rate‑limit** middleware (e.g. `slowapi`), enforce **account lockout** after N failures, use **password‑history** tables. |
+| **A05:2021 – Security Misconfiguration** | CWE‑16, CWE‑2, CWE‑250 | `CORS_ORIGINS=["*"]`, default `DEBUG=False` but may be overridden, auto‑generated JWT secret at runtime (may differ between instances) | Open CORS allows any site to call the API; inconsistent secrets break token verification across workers. | **Lock down CORS**, **centralise secrets** (env vars, Vault, AWS Secrets Manager). |
+| **A06:2021 – Vulnerable & Outdated Components** | CWE‑1104, CWE‑1105 | No pinned dependency versions, no runtime dependency‑check | Known CVEs in libraries can be exploited. | Pin exact versions in `requirements.txt` / `pyproject.toml`; run **safety** / **dependabot**. |
+| **A07:2021 – Identification & Authentication Failures** | CWE‑287, CWE‑307, CWE‑798 | Weak password hashing defaults, missing `sub` claim validation, no refresh‑token revocation | Attackers can forge or replay tokens, brute‑force passwords. | Use **argon2** or **bcrypt** with high cost, include **jti** claim, store **token revocation list**. |
+| **A08:2021 – Software & Data Integrity Failures** | CWE‑353, CWE‑354 | No signed/verified configuration files, no integrity check on static assets | Tampering with config can lead to secret leakage. | Sign config files, verify checksum at startup. |
+| **A09:2021 – Security Logging & Monitoring Failures** | CWE‑778, CWE‑359 | No structured audit logs, no correlation ID, no alerting on auth failures | Attacks go unnoticed. | Use **structlog** or **loguru**, emit **JSON** logs, integrate with SIEM. |
+| **A10:2021 – Server‑Side Request Forgery (SSRF)** | CWE‑918 | If any endpoint fetches external URLs (e.g. avatar download) without validation | Internal services can be accessed. | Whitelist schemes/hosts, use **httpx** with `trust_env=False`. |
 
 ---
 
-### 1️⃣ Settings – Centralised, Secrets‑First Configuration  
+## 2️⃣ Detailed Findings in the Provided `config/settings.py`
 
-**File:** `app/config/settings.py`
+| Issue | CWE | Why it matters | Remediation (code) |
+|-------|-----|----------------|--------------------|
+| **`CORS_ORIGINS: List[str] = ["*"]`** – permissive CORS | CWE‑20 (Improper Input Validation) / CWE‑346 (Origin Validation) | Allows any website to make authenticated requests with a victim’s browser, enabling CSRF‑style attacks against the API. | Replace with an explicit whitelist (e.g. `["https://app.example.com"]`). Load from env. |
+| **`JWT_SECRET_KEY` generated at runtime** – secret differs per process | CWE‑798 (Use of Hard‑Coded Credentials) – actually the opposite: *inconsistent* secret | If you run multiple workers (Gunicorn, Celery, etc.) they will each have a different secret, breaking token verification across processes. | Require the secret **must be supplied via environment**; raise error if missing. |
+| **Symmetric HS256 algorithm** – secret key stored in code / env | CWE‑327 (Use of a Broken or Risky Cryptographic Algorithm) | If the secret leaks, an attacker can forge any token. | Switch to **asymmetric RS256** (or ES256) with private key stored securely (Vault, KMS). |
+| **`PASSWORD_SALT` generated per‑process** – not used by modern hashers | CWE‑759 (Use of a One‑Way Hash without a Salt) – actually redundant | Modern password hashers (bcrypt/argon2) generate their own salts; a static salt adds no security and may be mistakenly used in custom hashing. | Remove `PASSWORD_SALT` entirely; rely on the salt built‑in to the password‑hashing library. |
+| **`BCRYPT_ROUNDS: int = 12`** – low for high‑security contexts | CWE‑326 (Insufficient Password Complexity) | 12 rounds may be acceptable for dev but is borderline for production; also the setting is not used anywhere yet. | Use **argon2** with memory‑hard parameters, or increase bcrypt rounds to ≥ 14 (adjust based on performance). |
+| **`POSTGRES_DSN` validator silently rewrites sync DSN to async** – may hide mis‑configuration | CWE‑200 (Information Exposure) | Swallowing the error can make debugging harder and may lead to connecting with a driver you didn’t intend. | Validate that the DSN **already contains an async driver**; raise a clear `ValueError` if not. |
+| **No explicit `SECRET_KEY` for FastAPI’s `SessionMiddleware`** (if used) | CWE‑798 | Session cookies could be signed with a predictable key. | Add a separate `FASTAPI_SESSION_KEY` env var. |
+| **No explicit `ALLOWED_HOSTS` / host validation** | CWE‑20 | Host header attacks. | Add a setting `ALLOWED_HOSTS: List[str]` and validate incoming `Host` header via middleware. |
+
+---
+
+## 3️⃣ Secure Replacement Code  
+
+Below are **drop‑in replacements** for the problematic sections of `config/settings.py`.  
+Copy the whole file into `config/settings.py` (or merge the changes) and adjust your `.env` accordingly.
 
 ```python
-# app/config/settings.py
+# filename: config/settings.py
+from __future__ import annotations
+
 import os
 from pathlib import Path
-from typing import Literal, Annotated
+from typing import List
 
-from pydantic import (
-    BaseSettings,
-    Field,
-    RedisDsn,
-    PostgresDsn,
-    SecretStr,
-    model_validator,
-    ValidationInfo,
-)
+from pydantic import BaseSettings, Field, PostgresDsn, RedisDsn, validator
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.backends import default_backend
+
 
 class Settings(BaseSettings):
     """
-    Centralised configuration object.
-    All values can be overridden by environment variables (prefixed with `APP_`).
-    Secrets are loaded as SecretStr to avoid accidental logging.
+    Centralised, type‑safe configuration.
+    All secrets **must** be supplied via environment variables or a secret manager.
     """
 
-    # ------------------------------------------------------------------ #
-    # Core application
-    # ------------------------------------------------------------------ #
-    APP_NAME: str = "spotify_clone"
-    ENVIRONMENT: Literal["development", "staging", "production"] = Field(
-        default="development", env="APP_ENV"
-    )
-    DEBUG: bool = Field(default=False, env="APP_DEBUG")
+    # ── Core ────────────────────────────────────────────────────────────────
+    APP_NAME: str = "FastAPI-Production"
+    DEBUG: bool = False
+    VERSION: str = "0.1.0"
 
-    # ------------------------------------------------------------------ #
-    # Server
-    # ------------------------------------------------------------------ #
+    # ── Server ───────────────────────────────────────────────────────────────
     HOST: str = "0.0.0.0"
     PORT: int = 8000
-    ROOT_PATH: str = ""                     # useful when behind a reverse‑proxy
+    WORKERS: int = 4
 
-    # ------------------------------------------------------------------ #
-    # Database (PostgreSQL)
-    # ------------------------------------------------------------------ #
-    POSTGRES_DSN: PostgresDsn = Field(..., env="POSTGRES_DSN")
-    # Example: postgres+asyncpg://user:password@db:5432/spotify
-
-    # ------------------------------------------------------------------ #
-    # Redis (for cache, rate‑limit, token store)
-    # ------------------------------------------------------------------ #
-    REDIS_DSN: RedisDsn = Field(..., env="REDIS_DSN")
-
-    # ------------------------------------------------------------------ #
-    # JWT – use asymmetric keys in production, symmetric in dev only
-    # ------------------------------------------------------------------ #
-    JWT_ALGORITHM: str = Field(default="HS256", env="JWT_ALGORITHM")
-    JWT_SECRET_KEY: SecretStr = Field(..., env="JWT_SECRET_KEY")   # HS256 secret
-    JWT_PRIVATE_KEY: SecretStr | None = Field(default=None, env="JWT_PRIVATE_KEY")   # RS256 private key PEM
-    JWT_PUBLIC_KEY: SecretStr | None = Field(default=None, env="JWT_PUBLIC_KEY")     # RS256 public key PEM
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=15, env="ACCESS_TOKEN_EXPIRE_MINUTES")
-    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=30, env="REFRESH_TOKEN_EXPIRE_DAYS")
-
-    # ------------------------------------------------------------------ #
-    # Security defaults
-    # ------------------------------------------------------------------ #
-    CORS_ORIGINS: list[str] = Field(
-        default_factory=lambda: ["https://myfrontend.example.com"],
-        env="CORS_ORIGINS",
+    # ── Database ─────────────────────────────────────────────────────────────
+    POSTGRES_DSN: PostgresDsn = Field(
+        ...,
+        env="POSTGRES_DSN",
+        description="Async DSN, e.g. postgresql+asyncpg://user:pwd@host:5432/dbname",
     )
-    # Rate‑limit defaults (requests per minute)
-    RATE_LIMIT: int = Field(default=60, env="RATE_LIMIT")
-
-    @model_validator(mode="after")
-    def check_jwt_keys(cls, values: ValidationInfo):
-        """
-        Enforce that a signing key is present and matches the algorithm.
-        """
-        alg = values.data.get("JWT_ALGORITHM")
-        if alg.startswith("HS"):
-            if not values.data.get("JWT_SECRET_KEY"):
-                raise ValueError("JWT_SECRET_KEY must be set for HS* algorithms")
-        elif alg.startswith("RS"):
-            if not (values.data.get("JWT_PRIVATE_KEY") and values.data.get("JWT_PUBLIC_KEY")):
-                raise ValueError("Both JWT_PRIVATE_KEY and JWT_PUBLIC_KEY must be set for RS* algorithms")
-        else:
-            raise ValueError(f"Unsupported JWT_ALGORITHM: {alg}")
-        return values
-
-    class Config:
-        env_prefix = "APP_"
-        case_sensitive = False
-        # Prevent accidental leakage of secrets when printing the Settings object

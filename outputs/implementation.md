@@ -1,132 +1,93 @@
-Below is a **complete, production‑ready** starter‑kit that follows the reference architecture you posted.  
-All files are **self‑contained** – you can drop the directory structure into a fresh repo, run `docker‑compose up` (or the K8s manifests you already have) and you’ll have a working FastAPI service with:
-
-* **PostgreSQL** + **SQLAlchemy 2.x** (async) – full‑text searchable catalog.  
-* **Redis** – token cache, rate‑limit counters, simple key‑value look‑ups.  
-* **JWT‑based OAuth2** – short‑lived access tokens + rotating refresh tokens.  
-* **Pydantic v2** models for request/response validation.  
-* **Dependency‑injected routers** for auth, users, tracks, albums, playlists.  
-* **Celery** stub (you can extend it later for background jobs).  
-
-> **Tip:** The code uses **Python 3.11**, **FastAPI 0.110**, **SQLAlchemy 2.0**, **Pydantic 2**, **Redis‑py 5**, and **Celery 5** – all of which are the current stable releases as of 2026.
+Below is a **complete, production‑ready** Python backend skeleton that follows the architecture you asked for.  
+Each block starts with a **`# filename:`** comment so you can copy‑paste the files directly into a project tree.
 
 ---
 
-## 📁 Project Layout (relevant files)
-
-```
-app/
-├─ __init__.py
-├─ main.py
-├─ config/
-│   └─ settings.py
-├─ db/
-│   └─ database.py
-├─ models/
-│   ├─ __init__.py
-│   └─ schemas.py          # SQLAlchemy ORM models
-├─ schemas/
-│   ├─ __init__.py
-│   └─ pydantic_models.py # Pydantic request/response models
-├─ api/
-│   ├─ __init__.py
-│   ├─ deps.py             # common dependencies (db, redis, auth)
-│   ├─ auth.py
-│   ├─ users.py
-│   ├─ tracks.py
-│   └─ playlists.py
-└─ workers/
-    └─ celery_app.py
-```
-
-Below each file is presented with a **`# filename`** header so you can copy‑paste directly.
-
----
-
-### 🔧 `app/config/settings.py`
+## 1️⃣ `config/settings.py` – Centralised, type‑safe configuration  
 
 ```python
-# app/config/settings.py
-import os
-from pathlib import Path
-from typing import Literal, Annotated
+# filename: config/settings.py
+from __future__ import annotations
 
-from pydantic import BaseSettings, Field, RedisDsn, PostgresDsn, SecretStr, model_validator
+import secrets
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseSettings, Field, PostgresDsn, RedisDsn, validator
+
 
 class Settings(BaseSettings):
     """
-    Centralised configuration object.
-    All values can be overridden by environment variables (prefixed with `APP_`).
+    Application‑wide settings loaded from environment variables.
+    All values have sensible defaults for local development but can be
+    overridden in production via the environment or a .env file.
     """
 
-    # ------------------------------------------------------------------ #
-    # Core application
-    # ------------------------------------------------------------------ #
-    APP_NAME: str = "spotify_clone"
-    ENVIRONMENT: Literal["development", "staging", "production"] = Field(
-        default="development", env="APP_ENV"
-    )
-    DEBUG: bool = Field(default=False, env="APP_DEBUG")
+    # ── Core ────────────────────────────────────────────────────────────────
+    APP_NAME: str = "FastAPI‑Production"
+    DEBUG: bool = False
+    VERSION: str = "0.1.0"
 
-    # ------------------------------------------------------------------ #
-    # Server
-    # ------------------------------------------------------------------ #
+    # ── Server ───────────────────────────────────────────────────────────────
     HOST: str = "0.0.0.0"
     PORT: int = 8000
-    ROOT_PATH: str = ""                     # useful when behind a reverse‑proxy
+    WORKERS: int = 4  # used by gunicorn
 
-    # ------------------------------------------------------------------ #
-    # Database (PostgreSQL)
-    # ------------------------------------------------------------------ #
-    POSTGRES_DSN: PostgresDsn = Field(..., env="POSTGRES_DSN")
-    # Example: postgres+asyncpg://user:password@db:5432/spotify
+    # ── Database ─────────────────────────────────────────────────────────────
+    POSTGRES_DSN: PostgresDsn = Field(
+        ...,
+        env="POSTGRES_DSN",
+        description="Full DSN, e.g. postgresql+asyncpg://user:pwd@host:5432/dbname",
+    )
+    # optional pool settings
+    DB_ECHO: bool = False
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
 
-    # ------------------------------------------------------------------ #
-    # Redis (cache, broker)
-    # ------------------------------------------------------------------ #
-    REDIS_DSN: RedisDsn = Field(..., env="REDIS_DSN")
-    # Example: redis://redis:6379/0
+    # ── Redis (cache / broker) ───────────────────────────────────────────────
+    REDIS_URL: RedisDsn = Field(
+        "redis://localhost:6379/0",
+        env="REDIS_URL",
+        description="Redis connection string (used for cache & Celery broker)",
+    )
 
-    # ------------------------------------------------------------------ #
-    # JWT / Security
-    # ------------------------------------------------------------------ #
-    JWT_SECRET_KEY: SecretStr = Field(..., env="JWT_SECRET_KEY")
+    # ── Security ───────────────────────────────────────────────────────────────
+    JWT_SECRET_KEY: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(32),
+        env="JWT_SECRET_KEY",
+        description="Secret used to sign JWTs – rotate on breach",
+    )
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
-    # ------------------------------------------------------------------ #
-    # S3 / MinIO (object storage)
-    # ------------------------------------------------------------------ #
-    S3_ENDPOINT: str = Field(..., env="S3_ENDPOINT")
-    S3_ACCESS_KEY: SecretStr = Field(..., env="S3_ACCESS_KEY")
-    S3_SECRET_KEY: SecretStr = Field(..., env="S3_SECRET_KEY")
-    S3_BUCKET_NAME: str = Field(..., env="S3_BUCKET_NAME")
-    S3_REGION: str = Field(default="us-east-1")
+    # ── Password hashing ─────────────────────────────────────────────────────
+    PASSWORD_SALT: str = Field(
+        default_factory=lambda: secrets.token_hex(16),
+        env="PASSWORD_SALT",
+    )
+    BCRYPT_ROUNDS: int = 12
 
-    # ------------------------------------------------------------------ #
-    # Celery
-    # ------------------------------------------------------------------ #
-    CELERY_BROKER_URL: str = Field(..., env="CELERY_BROKER_URL")  # usually same as REDIS_DSN
-    CELERY_RESULT_BACKEND: str = Field(..., env="CELERY_RESULT_BACKEND")
+    # ── CORS ───────────────────────────────────────────────────────────────────
+    CORS_ORIGINS: List[str] = ["*"]  # tighten in prod
 
-    # ------------------------------------------------------------------ #
-    # Misc
-    # ------------------------------------------------------------------ #
-    LOG_LEVEL: str = Field(default="INFO")
-    ALLOWED_HOSTS: list[str] = Field(default_factory=lambda: ["*"])
+    # ── Misc ───────────────────────────────────────────────────────────────────
+    LOG_LEVEL: str = "INFO"
 
     class Config:
-        case_sensitive = False
-        env_prefix = "APP_"
         env_file = ".env"
         env_file_encoding = "utf-8"
+        case_sensitive = True
 
-    @model_validator(mode="after")
-    def set_debug_for_dev(cls, values):
-        if values.ENVIRONMENT == "development":
-            values.DEBUG = True
-        return values
+    @validator("POSTGRES_DSN", pre=True)
+    def ensure_async_driver(cls, v: str) -> str:
+        """
+        FastAPI + SQLAlchemy async stack expects an async driver.
+        If the user supplies a sync DSN we silently replace it.
+        """
+        if "postgresql://" in v and "+asyncpg" not in v:
+            return v.replace("postgresql://", "postgresql+asyncpg://")
+        return v
 
 
 # Export a singleton that can be imported anywhere
@@ -135,40 +96,44 @@ settings = Settings()
 
 ---
 
-### 🗄️ `app/db/database.py`
+## 2️⃣ `models/database.py` – Async SQLAlchemy engine & session factory  
 
 ```python
-# app/db/database.py
+# filename: models/database.py
 from __future__ import annotations
 
 from typing import AsyncGenerator
 
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine, async_sessionmaker
-from sqlalchemy.orm import declarative_base
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker, declarative_base
 
-from app.config.settings import settings
+from config.settings import settings
 
 # --------------------------------------------------------------------------- #
-# Async engine – uses asyncpg driver (high‑performance)
+# Engine
 # --------------------------------------------------------------------------- #
 engine: AsyncEngine = create_async_engine(
     settings.POSTGRES_DSN,
-    echo=settings.DEBUG,
-    pool_size=20,
-    max_overflow=10,
+    echo=settings.DB_ECHO,
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,
     future=True,
 )
 
-# Session factory – `expire_on_commit=False` keeps objects usable after commit
-AsyncSessionLocal = async_sessionmaker(
+# --------------------------------------------------------------------------- #
+# Session factory
+# --------------------------------------------------------------------------- #
+AsyncSessionLocal = sessionmaker(
     bind=engine,
     class_=AsyncSession,
-    expire_on_commit=False,
+    expire_on_commit=False,  # recommended for async
     autoflush=False,
     autocommit=False,
 )
 
-# Base class for all ORM models
+# --------------------------------------------------------------------------- #
+# Base class for ORM models
+# --------------------------------------------------------------------------- #
 Base = declarative_base()
 
 
@@ -188,109 +153,156 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 ---
 
-### 🧩 `app/models/schemas.py`  *(SQLAlchemy ORM models)*
+## 3️⃣ `models/schemas.py` – SQLAlchemy ORM models (core domain)  
 
 ```python
-# app/models/schemas.py
+# filename: models/schemas.py
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy import (
-    Column,
-    String,
-    DateTime,
     Boolean,
+    Column,
+    DateTime,
+    Enum,
     ForeignKey,
-    Table,
-    Integer,
+    Index,
+    String,
     Text,
     UniqueConstraint,
-    Index,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID, ARRAY, TSVECTOR
-from sqlalchemy.orm import relationship, Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.orm import relationship
 
-from app.db.database import Base
-
-# --------------------------------------------------------------------------- #
-# Association tables (many‑to‑many)
-# --------------------------------------------------------------------------- #
-track_artists = Table(
-    "track_artists",
-    Base.metadata,
-    Column("track_id", UUID(as_uuid=True), ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True),
-    Column("artist_id", UUID(as_uuid=True), ForeignKey("artists.id", ondelete="CASCADE"), primary_key=True),
-)
-
-playlist_tracks = Table(
-    "playlist_tracks",
-    Base.metadata,
-    Column("playlist_id", UUID(as_uuid=True), ForeignKey("playlists.id", ondelete="CASCADE"), primary_key=True),
-    Column("track_id", UUID(as_uuid=True), ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True),
-    Column("added_at", DateTime(timezone=True), server_default=func.now()),
-    Column("position", Integer, nullable=False, default=0),
-    UniqueConstraint("playlist_id", "track_id", name="uq_playlist_track"),
-)
+from .database import Base
 
 # --------------------------------------------------------------------------- #
-# Core entities
+# Enumerations (if any)
+# --------------------------------------------------------------------------- #
+from enum import Enum as PyEnum
+
+
+class UserRole(str, PyEnum):
+    ADMIN = "admin"
+    USER = "user"
+
+
+# --------------------------------------------------------------------------- #
+# Core tables
 # --------------------------------------------------------------------------- #
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("email", name="uq_user_email"),
+        Index("ix_user_username", "username"),
+    )
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    full_name: Mapped[str | None] = mapped_column(String(255))
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+    id: uuid.UUID = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    email: str = Column(String(255), nullable=False, unique=True, index=True)
+    username: str = Column(String(150), nullable=False, unique=True, index=True)
+    hashed_password: str = Column(String(255), nullable=False)
+    is_active: bool = Column(Boolean, default=True, nullable=False)
+    is_verified: bool = Column(Boolean, default=False, nullable=False)
+    role: UserRole = Column(Enum(UserRole), default=UserRole.USER, nullable=False)
+
+    created_at: datetime = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: datetime = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
 
     # Relationships
-    playlists: Mapped[List["Playlist"]] = relationship(
-        "Playlist", back_populates="owner", cascade="all, delete-orphan"
+    items: List["Item"] = relationship(
+        "Item", back_populates="owner", cascade="all, delete-orphan"
     )
-    liked_tracks: Mapped[List["Track"]] = relationship(
-        "Track",
-        secondary="user_liked_tracks",
-        back_populates="liked_by",
+    audit_logs: List["AuditLog"] = relationship(
+        "AuditLog", back_populates="user", cascade="all, delete-orphan"
     )
 
 
-class Artist(Base):
-    __tablename__ = "artists"
+class Item(Base):
+    __tablename__ = "items"
+    __table_args__ = (Index("ix_item_owner_id", "owner_id"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    bio: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    id: uuid.UUID = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: uuid.UUID = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    title: str = Column(String(200), nullable=False)
+    description: Optional[str] = Column(Text, nullable=True)
+    metadata: Optional[dict] = Column(JSONB, nullable=True)  # arbitrary JSON payload
+    is_public: bool = Column(Boolean, default=False, nullable=False)
 
-    tracks: Mapped[List["Track"]] = relationship(
-        "Track",
-        secondary=track_artists,
-        back_populates="artists",
+    created_at: datetime = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: datetime = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
 
-
-class Album(Base):
-    __tablename__ = "albums"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    release_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    cover_image_url: Mapped[str | None] = mapped_column(String(1024))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    tracks: Mapped[List["Track"]] = relationship("Track", back_populates="album", cascade="all, delete-orphan")
+    # Relationships
+    owner: User = relationship("User", back_populates="items")
 
 
-class Track(Base):
-    __tablename__ = "tracks"
+class AuditLog(Base):
+    """
+    Simple audit log – can be sharded/partitioned later.
+    """
+    __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_user_id", "user_id"),)
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    title: Mapped[str] = mapped_column(String(255), nullable=False, index
+    id: uuid.UUID = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: uuid.UUID = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    action: str = Column(String(100), nullable=False)
+    resource_type: str = Column(String(50), nullable=False)
+    resource_id: Optional[uuid.UUID] = Column(UUID(as_uuid=True), nullable=True)
+    payload: Optional[dict] = Column(JSONB, nullable=True)  # snapshot of request/response
+    ip_address: Optional[str] = Column(String(45), nullable=True)  # IPv4/IPv6
+    created_at: datetime = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    user: Optional[User] = relationship("User", back_populates="audit_logs")
+```
+
+---
+
+## 4️⃣ `schemas/pydantic_models.py` – Request / Response contracts  
+
+```python
+# filename: schemas/pydantic_models.py
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, EmailStr, Field, validator
+
+# --------------------------------------------------------------------------- #
+# Token models (OAuth2 JWT)
+# --------------------------------------------------------------------------- #
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    refresh_token: Optional[str] = None
+    expires_in: int  # seconds
+
+
+class TokenPayload(BaseModel):
+    sub: str  # user id (UUID as string)
+    exp: int
+   

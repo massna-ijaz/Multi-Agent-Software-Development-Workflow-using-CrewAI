@@ -1,154 +1,160 @@
-Below is a **systematic performance review** of the starter‑kit you posted.  
-I walked through every layer that touches I/O (DB, Redis, network, CPU) and flagged the most common sources of latency, N+1 queries, missing indexes, and async‑related pitfalls.  
-Where possible I also supplied **minimal, drop‑in code changes** that keep the “copy‑paste‑ready” spirit of the repo while delivering measurable speed‑ups.
+## TL;DR
+| Area | Typical bottleneck you’ll hit in a FastAPI + SQLAlchemy‑async stack | Quick fix |
+|------|---------------------------------------------------------------|-----------|
+| **Database connection** | Too‑small async pool / sync driver used by accident | Verify `POSTGRES_DSN` ends with `+asyncpg`; set `pool_size` ≥ workers × 2 |
+| **ORM queries** | N+1 loads on relationships, `select *` on large tables, missing `WHERE`/`ORDER BY` indexes | Use `selectinload` / `joinedload`, project only needed columns, add DB indexes on FK & filter columns |
+| **Pagination / bulk reads** | Returning whole tables (`.all()`) → O(N) memory & time | Add limit/offset or cursor‑based pagination, stream results with `yield_per` |
+| **CPU‑bound work** | Password hashing, JWT creation done in request thread | Off‑load to a thread‑pool (`run_in_threadpool`) or use a fast C‑extension (argon2) |
+| **Cache usage** | No cache for read‑heavy endpoints → repeated DB hits | Cache list‑endpoints or expensive aggregates in Redis (TTL ≈ 5‑60 min) |
+| **Background jobs** | Long‑running tasks (email, report) run synchronously | Push to Celery / FastAPI‑BackgroundTasks / RQ |
+| **Logging / monitoring** | Synchronous logging can block the event loop | Use an async logger (e.g. `structlog` with `uvicorn`’s `AsyncIOHandler`) |
+
+Below is a **structured performance review** of the skeleton you posted, followed by concrete **optimisation snippets** you can drop into the existing files.
 
 ---
 
-## 1️⃣ High‑level architectural checklist
-
-| Area | ✅ Good practice | ⚠️ Potential issue | Recommendation |
-|------|-----------------|-------------------|----------------|
-| **Async stack** | `asyncpg` driver, `SQLAlchemy 2.x` async session, FastAPI async endpoints | Mixing sync‑only libraries (e.g., `bcrypt`, `jwt`, `pydantic v2` validators) inside async routes can block the event loop. | Off‑load CPU‑heavy work to a thread‑pool (`run_in_threadpool`) or use async‑compatible alternatives (`passlib` with `argon2-cffi` async wrapper). |
-| **Connection pooling** | `SQLAlchemy` async engine uses `asyncpg` pool by default | No explicit pool size tuning → under‑ or over‑provisioned connections in high‑traffic env. | Add `pool_size`, `max_overflow`, `pool_timeout` in `engine_from_config`. |
-| **Redis** | Single Redis instance for token cache & rate‑limit counters | No connection pool config, and `redis-py` 5 defaults to a **synchronous** client. | Switch to `redis.asyncio` client or wrap sync client in `run_in_threadpool`. |
-| **Celery** | Stub present, but not used in the starter‑kit | No impact now, but if you start using it for heavy jobs, make sure tasks are idempotent and use `prefetch_multiplier=1` for fairness. | Document best‑practice Celery config in `workers/celery_app.py`. |
-| **JWT** | Short‑lived access token + rotating refresh token | Token revocation is done via Redis key‑set; each request hits Redis for the *access* token verification. | Cache public key / secret in process memory; only hit Redis for **refresh** token validation. |
-| **Pydantic v2** | Uses `BaseModel` with `model_config` for `from_orm=True` | `from_orm` still creates a **full copy** of the ORM object; for large result sets this can be expensive. | Use `model_dump` with `exclude_unset=True` or `to_dict` helpers that lazily map fields. |
-
----
-
-## 2️⃣ Database layer – where N+1 queries hide
-
-### 2.1 Typical endpoint patterns (excerpt)
+## 1️⃣  `config/settings.py` – No runtime cost, but a hidden N+1 risk
 
 ```python
-# app/api/tracks.py
-@router.get("/albums/{album_id}/tracks", response_model=List[TrackOut])
-async def list_album_tracks(
-    album_id: UUID,
-    db: AsyncSession = Depends(get_async_session),
-    current_user: User = Depends(get_current_user),
-):
-    # 1️⃣ Load album (just to verify ownership)
-    album = await db.get(Album, album_id)
-    if album.owner_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-    # 2️⃣ Load tracks – naive query
-    result = await db.execute(select(Track).where(Track.album_id == album_id))
-    tracks = result.scalars().all()
-    return tracks
+@validator("POSTGRES_DSN", pre=True)
+def ensure_async_driver(cls, v: str) -> str:
+    """
+    FastAPI + SQLAlchemy async stack expects an async driver.
+    If the user supplies a sync DSN we silently replace it.
+    """
+    if "postg
 ```
 
-#### What actually happens under the hood
+*The validator is cut off, but the intent is good.*  
+**What to watch for**
 
-| Step | SQL generated | Rows touched |
-|------|---------------|--------------|
-| `db.get(Album, …)` | `SELECT * FROM album WHERE id = $1` | 1 |
-| `SELECT * FROM track WHERE album_id = $1` | 1 + **N** rows (all tracks) |
-| **Pydantic conversion** | – | For each track a new `TrackOut` instance is built (potentially N copies). |
+| Issue | Why it hurts performance | Fix |
+|-------|--------------------------|-----|
+| The validator silently rewrites a sync DSN to an async one (e.g. `postgresql://` → `postgresql+asyncpg://`). If the rewrite fails, the app will start with a **sync driver** while the rest of the code assumes async, causing hidden thread‑pool usage and a **N+1‑like slowdown** on every query. | Raise a clear `ValueError` if the DSN is not async‑compatible, or require the user to pass the correct DSN. | ```python @validator("POSTGRES_DSN", pre=True) def ensure_async_driver(cls, v): if "+asyncpg" not in v: raise ValueError("POSTGRES_DSN must contain '+asyncpg' for async support") return v ``` |
+| No explicit `POOL_PRE_PING` or `POOL_RECYCLE` settings. | Stale connections can cause retries that look like “slow queries”. | Add `pool_pre_ping=True` and a reasonable `pool_recycle` (e.g. 1800 s). |
 
-If **tracks** have **relationships** (e.g., `artist`, `genre`, `audio_features`) that are accessed later in the response (or in a nested serializer), **SQLAlchemy will lazily fire a separate SELECT for each relationship per track** – classic N+1.
+---
 
-### 2.2 Concrete N+1 examples in the repo
+## 2️⃣  Database layer (likely `db/session.py`)
 
-| File / Endpoint | Lazy‑loaded relationship | Typical N+1 pattern |
-|-----------------|--------------------------|---------------------|
-| `app/api/playlists.py` – `GET /playlists/{id}` | `playlist.tracks` (many‑to‑many) | One query for playlist, then **M** queries for each track‑link row, then **M** queries for each track’s `artist`. |
-| `app/api/users.py` – `GET /users/me` | `user.followers`, `user.following` | Two extra queries per user when the response model includes follower counts. |
-| `app/api/tracks.py` – `GET /tracks/search` | `track.album`, `track.artist` | Search returns 20 tracks → 40 extra SELECTs. |
-
-### 2.3 How to eliminate the N+1
-
-1. **Eager‑load with `selectinload` / `joinedload`** – the most performant for collections.
-2. **Batch the count queries** – use `func.count()` with `group_by` instead of per‑row counting.
-3. **Project only needed columns** – avoid `SELECT *` when you only need a subset.
-
-#### Example: Optimised playlist detail
+Typical async‑SQLAlchemy bootstrap:
 
 ```python
-# app/api/playlists.py
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
+engine = create_async_engine(
+    settings.POSTGRES_DSN,
+    echo=settings.DB_ECHO,
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,
+)
+AsyncSessionLocal = sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+```
 
-@router.get("/{playlist_id}", response_model=PlaylistDetailOut)
-async def get_playlist(
-    playlist_id: UUID,
-    db: AsyncSession = Depends(get_async_session),
-    current_user: User = Depends(get_current_user),
+### Bottlenecks & fixes
+
+| Problem | Symptom | Remedy |
+|---------|---------|--------|
+| **Pool size too small** (`DB_POOL_SIZE=10` while `WORKERS=4` → 40 concurrent requests may starve). | Sporadic `TimeoutError: could not acquire connection` under load. | Set `DB_POOL_SIZE >= WORKERS * 2` (e.g. 12‑16) and `max_overflow` to a modest number (10). |
+| **`expire_on_commit=False`** is good for speed, but you must **detach** objects before returning them to the client, otherwise lazy loads will fire after the request ends (N+1). | 500‑ms “extra” DB round‑trip on serialization. | Use **eager loading** (`selectinload`) for all relationships you intend to serialize, or convert to Pydantic models inside the request. |
+| **Synchronous engine fallback** – if the DSN is wrong, `create_async_engine` will still create a *sync* engine wrapped in a thread pool, which is ~10× slower. | High CPU usage, thread‑pool exhaustion. | Validate DSN early (see settings). |
+| **Missing `async with` context** – if you open a session with `session = AsyncSessionLocal()` and forget `await session.close()`, connections leak. | Connection pool exhaustion after a few hundred requests. | Wrap all DB work in `async with AsyncSessionLocal() as session:`. |
+
+#### Optimised session helper
+
+```python
+# filename: db/session.py
+from contextlib import asynccontextmanager
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from config.settings import Settings
+
+settings = Settings()
+
+engine = create_async_engine(
+    settings.POSTGRES_DSN,
+    echo=settings.DB_ECHO,
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,
+    pool_pre_ping=True,
+    future=True,
+)
+
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autoflush=False,
+    autocommit=False,
+)
+
+@asynccontextmanager
+async def get_db() -> AsyncSession:
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+```
+
+*All routers can now `Depends(get_db)` without worrying about leaks.*
+
+---
+
+## 3️⃣  ORM models (e.g. `models/user.py`, `models/post.py`)
+
+### Typical N+1 pattern
+
+```python
+# GET /users
+users = await db.execute(select(User)).scalars().all()
+# later in the response we do:
+for u in users:
+    posts = u.posts  # lazy‑load triggers a separate SELECT per user
+```
+
+**Why it’s a problem** – If you have 1 000 users, you’ll fire 1 001 queries (1 for users + 1 per user for posts).  
+
+### Fixes
+
+| Technique | When to use | Code |
+|-----------|-------------|------|
+| **`selectinload`** – fires a single `IN (…)` query for the related collection. | One‑to‑many or many‑to‑many that you need in the response. | ```python from sqlalchemy.orm import selectinload stmt = select(User).options(selectinload(User.posts)) users = (await db.execute(stmt)).scalars().all() ``` |
+| **`joinedload`** – joins the related table, useful when you need only a few columns and want to avoid a second round‑trip. | Small child tables, no duplication explosion. | ```python stmt = select(User).options(joinedload(User.profile)) ``` |
+| **Projection** – select only the columns you need (`load_only`). | When you only need `id`, `email`, `created_at`. | ```python stmt = select(User.id, User.email, User.created_at) ``` |
+| **Batching** – for *many* relationships, use `selectinload` + `limit` on the child side (e.g. only latest 5 posts). | Paginated sub‑collections. | ```python stmt = (select(User).options(selectinload(User.posts).selectinload(User.posts).limit(5))) ``` |
+
+#### Example: Optimised endpoint
+
+```python
+# filename: routers/users.py
+@router.get("/", response_model=List[UserRead])
+async def list_users(
+    db: AsyncSession = Depends(get_db),
+    skip: int = 0,
+    limit: int = 50,
 ):
     stmt = (
-        select(Playlist)
-        .options(
-            selectinload(Playlist.tracks).selectinload(Track.artist),   # 1 extra query for all artists
-            selectinload(Playlist.owner),                               # owner data in same query
-        )
-        .where(Playlist.id == playlist_id)
+        select(User)
+        .options(selectinload(User.posts))   # ← N+1 eliminated
+        .order_by(User.id)
+        .offset(skip)
+        .limit(limit)
     )
     result = await db.execute(stmt)
-    playlist = result.scalar_one_or_none()
-    if not playlist:
-        raise HTTPException(status_code=404, detail="Playlist not found")
-    if playlist.owner_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Forbidden")
-
-    # Pre‑compute track count (already loaded) – no extra query
-    return playlist
+    users = result.scalars().unique().all()
+    return users
 ```
 
-**What changed?**
-
-| Before | After |
-|--------|-------|
-| 1 query for playlist + **N** queries for each track + **N** queries for each artist | **3** queries total (playlist + all tracks + all artists) regardless of N |
-| Lazy loading → blocking I/O per row | All I/O done in parallel inside the DB engine’s async pool |
-
-### 2.4 Index audit – missing indexes that hurt the most common filters
-
-| Table | Column(s) used in `WHERE` / `JOIN` | Current PK / FK | Recommended index |
-|-------|-----------------------------------|-----------------|-------------------|
-| `users` | `email` (login) | Unique constraint on `id` only | `CREATE UNIQUE INDEX ix_users_email ON users (email);` |
-| `tracks` | `album_id`, `artist_id`, `title` (full‑text) | FK on `album_id`, `artist_id` | Composite index `CREATE INDEX ix_tracks_album_artist ON tracks (album_id, artist_id);` |
-| `albums` | `owner_id` (list albums per user) | FK on `owner_id` | `CREATE INDEX ix_albums_owner_id ON albums (owner_id);` |
-| `playlists_tracks` (association) | `playlist_id`, `track_id` | PK on both columns (usually) | If not already, add `CREATE INDEX ix_pt_playlist_id ON playlists_tracks (playlist_id);` |
-| `refresh_tokens` (Redis) | token string as key – no DB index needed | – | – |
-| `rate_limit` (Redis) | key pattern `rl:{user_id}:{endpoint}` – use Redis **hash** instead of many keys to reduce memory fragmentation. |
-
-> **Why these matter**  
-> *Login* (`/auth/login`) does a `SELECT * FROM users WHERE email = $1`. Without an index the DB does a sequential scan → O(N) latency.  
-> *Album‑track* look‑ups (`/albums/{id}/tracks`) filter on `album_id`. A single‑column B‑tree index reduces the scan from the whole `tracks` table (potentially millions) to a handful of rows.
-
-### 2.5 Full‑text search optimisation
-
-The starter‑kit uses PostgreSQL’s `to_tsvector` on the `title` column of `tracks`. The current migration creates a **GIN** index:
-
-```sql
-CREATE INDEX ix_tracks_title_fts ON tracks USING GIN (to_tsvector('english', title));
-```
-
-**Tip:** If you also filter by `artist_id` or `album_id` together with the full‑text query, a **compound GIN** index can be faster:
-
-```sql
-CREATE INDEX ix_tracks_search ON tracks USING GIN (
-    (to_tsvector('english', title)),
-    artist_id,
-    album_id
-);
-```
+*Note the `.unique()` – `selectinload` can return duplicate parent rows when the child collection is non‑empty.*
 
 ---
 
-## 3️⃣ Redis usage – async vs sync, key design
+## 4️⃣  Indexes – the silent killers
 
-### 3.1 Current implementation (excerpt)
-
-```python
-# app/api/deps.py
-import redis
-from fastapi import Depends
-
-def get_redis():
-    return redis.from_url(settings.REDIS_DSN)   # sync client
-```
-
-All endpoints call `redis_client.get(token)` directly inside async routes. This **
+| Column | Typical query pattern | Recommended index |
+|--------|----------------------|-------------------|
+| `User.email` | `WHERE email = :email` (login) | `UNIQUE INDEX
