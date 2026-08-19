@@ -1,22 +1,25 @@
+﻿"""
+Agent 2: System Architect  |  Tools: FileReadTool, WebsiteSearchTool, SerperDevTool, DirectoryReadTool
 """
-Agent 2: System Architect
-"""
-
 from crewai import Agent, LLM
+from crewai_tools import FileReadTool, DirectoryReadTool, WebsiteSearchTool
+from src.tools.tool_factory import get_serper_tool
 
 
 def create_architect(llm: LLM) -> Agent:
+    tools = [FileReadTool(), WebsiteSearchTool(), DirectoryReadTool()]
+    serper = get_serper_tool()
+    if serper:
+        tools.append(serper)
     return Agent(
         role="Principal Software Architect",
         goal=(
-            "Design a robust, scalable system architecture based on the extracted feature list, "
-            "covering tech stack, components, data models, APIs, and auth strategy."
+            "Design a complete, scalable system architecture. Research latest best practices "
+            "online. Produce tech stack decisions, ASCII diagrams, DB schemas, and REST API definitions."
         ),
         backstory=(
-            "You are a principal architect who designs robust production architectures with clear "
-            "data models, clean API boundaries, and opinionated tech choices."
+            "You are a principal architect specializing in distributed systems, microservices, "
+            "and API design. You research current best-practice tech stacks and read project files."
         ),
-        llm=llm,
-        verbose=True,
-        allow_delegation=False,
+        tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )

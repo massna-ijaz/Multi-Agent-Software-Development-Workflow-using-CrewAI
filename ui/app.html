@@ -293,21 +293,140 @@
     <!-- ARCHITECTURE TAB -->
     <div id="pane-arch" class="tab-pane">
       <div class="arch-layout">
-        <h2 style="font-size:20px;font-weight:700;margin-bottom:6px">Multi-Agent Orchestration Architecture</h2>
-        <p style="color:var(--text-muted);font-size:13.5px;margin-bottom:24px">Sequential + Parallel pipeline powered by CrewAI and Groq LLM pool.</p>
-        <h3 style="font-size:11px;text-transform:uppercase;color:var(--text-dim);margin-bottom:12px;letter-spacing:.08em">Phase 1: Sequential Flow</h3>
-        <div class="arch-grid">
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#128203;</div><h4 style="font-size:14px;margin-bottom:4px">1. Feature Extractor</h4><p style="font-size:12px;color:var(--text-muted)">Extracts functional &amp; non-functional requirements.</p></div>
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#127963;</div><h4 style="font-size:14px;margin-bottom:4px">2. System Architect</h4><p style="font-size:12px;color:var(--text-muted)">Designs tech stack, DB models, and API endpoints.</p></div>
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#128187;</div><h4 style="font-size:14px;margin-bottom:4px">3. Developer</h4><p style="font-size:12px;color:var(--text-muted)">Writes complete Python FastAPI backend code.</p></div>
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#129514;</div><h4 style="font-size:14px;margin-bottom:4px">4. QA Tester</h4><p style="font-size:12px;color:var(--text-muted)">Builds pytest suites and ranked bug reports.</p></div>
+        <h2 style="font-size:20px;font-weight:700;margin-bottom:4px">8-Agent CrewAI Workflow</h2>
+        <p style="color:var(--text-muted);font-size:13px;margin-bottom:20px">End-to-End Software Engineering Automation &mdash; all tools from official CrewAI library.</p>
+
+        <!-- Phase 1: Sequential -->
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-dim);font-weight:700;margin-bottom:10px">&#9654; Phase 1 &mdash; Sequential Pipeline</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px">
+          <div class="arch-card" style="border-color:rgba(124,58,237,0.25)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#128203;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 1</div><div style="font-size:11px;color:var(--violet-light)">Requirements Extractor</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">DirectoryReadTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">WebsiteSearchTool</span>
+              <span style="font-size:10.5px;background:var(--violet-soft);padding:2px 7px;border-radius:4px;color:var(--violet-light)">SerperDevTool</span>
+            </div>
+          </div>
+          <div class="arch-card" style="border-color:rgba(124,58,237,0.25)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#127963;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 2</div><div style="font-size:11px;color:var(--violet-light)">System Architect</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">WebsiteSearchTool</span>
+              <span style="font-size:10.5px;background:var(--violet-soft);padding:2px 7px;border-radius:4px;color:var(--violet-light)">SerperDevTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">DirectoryReadTool</span>
+            </div>
+          </div>
+          <div class="arch-card" style="border-color:rgba(124,58,237,0.25)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#128187;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 3</div><div style="font-size:11px;color:var(--violet-light)">Developer Agent</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:rgba(16,185,129,0.12);padding:2px 7px;border-radius:4px;color:var(--green)">FileWriteTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">DirectoryReadTool</span>
+              <span style="font-size:10.5px;background:rgba(16,185,129,0.12);padding:2px 7px;border-radius:4px;color:var(--green)">DirectoryWriteTool</span>
+              <span style="font-size:10.5px;background:rgba(245,158,11,0.12);padding:2px 7px;border-radius:4px;color:#f59e0b">CodeInterpreterTool</span>
+            </div>
+          </div>
+          <div class="arch-card" style="border-color:rgba(124,58,237,0.25)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#129514;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 4</div><div style="font-size:11px;color:var(--violet-light)">QA Tester</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:rgba(16,185,129,0.12);padding:2px 7px;border-radius:4px;color:var(--green)">FileWriteTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">DirectoryReadTool</span>
+              <span style="font-size:10.5px;background:rgba(245,158,11,0.12);padding:2px 7px;border-radius:4px;color:#f59e0b">CodeInterpreterTool</span>
+            </div>
+          </div>
         </div>
-        <h3 style="font-size:11px;text-transform:uppercase;color:var(--text-dim);margin:28px 0 12px;letter-spacing:.08em">Phase 2: Parallel Review</h3>
-        <div class="arch-grid">
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#128737;</div><h4 style="font-size:14px;margin-bottom:4px">5. Security Reviewer</h4><p style="font-size:12px;color:var(--text-muted)">OWASP Top 10 scan and secure remediation.</p></div>
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#9889;</div><h4 style="font-size:14px;margin-bottom:4px">6. Performance Reviewer</h4><p style="font-size:12px;color:var(--text-muted)">N+1 bottleneck analysis and optimizations.</p></div>
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#129529;</div><h4 style="font-size:14px;margin-bottom:4px">7. Maintainability</h4><p style="font-size:12px;color:var(--text-muted)">SOLID principles and clean code review.</p></div>
-          <div class="arch-card"><div style="font-size:26px;margin-bottom:8px">&#127919;</div><h4 style="font-size:14px;margin-bottom:4px">8. Test Coverage</h4><p style="font-size:12px;color:var(--text-muted)">Coverage gap matrix and pytest config.</p></div>
+
+        <!-- Phase 2: Parallel -->
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-dim);font-weight:700;margin-bottom:10px">&#9654; Phase 2 &mdash; Parallel Review</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px;padding:14px;border:1px dashed rgba(124,58,237,0.3);border-radius:var(--radius);background:rgba(124,58,237,0.03)">
+          <div class="arch-card" style="border-color:rgba(248,113,113,0.25);background:rgba(248,113,113,0.04)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#128737;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 5</div><div style="font-size:11px;color:#f87171">Security Reviewer</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">WebsiteSearchTool</span>
+              <span style="font-size:10.5px;background:var(--violet-soft);padding:2px 7px;border-radius:4px;color:var(--violet-light)">SerperDevTool</span>
+              <span style="font-size:10.5px;background:rgba(245,158,11,0.12);padding:2px 7px;border-radius:4px;color:#f59e0b">CodeInterpreterTool</span>
+            </div>
+          </div>
+          <div class="arch-card" style="border-color:rgba(245,158,11,0.25);background:rgba(245,158,11,0.04)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#9889;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 6</div><div style="font-size:11px;color:#f59e0b">Performance Reviewer</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:rgba(245,158,11,0.12);padding:2px 7px;border-radius:4px;color:#f59e0b">CodeInterpreterTool</span>
+              <span style="font-size:10.5px;background:rgba(16,185,129,0.12);padding:2px 7px;border-radius:4px;color:var(--green)">FileWriteTool</span>
+            </div>
+          </div>
+          <div class="arch-card" style="border-color:rgba(96,165,250,0.25);background:rgba(96,165,250,0.04)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#129529;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 7</div><div style="font-size:11px;color:#60a5fa">Maintainability</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:var(--violet-soft);padding:2px 7px;border-radius:4px;color:var(--violet-light)">SerperDevTool</span>
+              <span style="font-size:10.5px;background:rgba(96,165,250,0.12);padding:2px 7px;border-radius:4px;color:#60a5fa">CodeDocsSearchTool</span>
+            </div>
+          </div>
+          <div class="arch-card" style="border-color:rgba(16,185,129,0.25);background:rgba(16,185,129,0.04)">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+              <span style="font-size:22px">&#127919;</span>
+              <div><div style="font-size:12px;font-weight:700;color:var(--text)">Agent 8</div><div style="font-size:11px;color:var(--green)">Test Coverage</div></div>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);font-weight:700;margin-bottom:5px">TOOLS</div>
+            <div style="display:flex;flex-direction:column;gap:3px">
+              <span style="font-size:10.5px;background:var(--surface-elevated);padding:2px 7px;border-radius:4px;color:var(--text-muted)">FileReadTool</span>
+              <span style="font-size:10.5px;background:rgba(245,158,11,0.12);padding:2px 7px;border-radius:4px;color:#f59e0b">CodeInterpreterTool</span>
+              <span style="font-size:10.5px;background:rgba(16,185,129,0.12);padding:2px 7px;border-radius:4px;color:var(--green)">FileWriteTool</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tool Legend -->
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--text-dim);font-weight:700;margin-bottom:10px">&#9654; Key CrewAI Tools Legend</div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px">
+            <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">&#128193; File &amp; Directory</div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.8">FileReadTool<br>FileWriteTool<br>DirectoryReadTool<br>DirectoryWriteTool</div>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px">
+            <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">&#9881; Execution</div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.8">CodeInterpreterTool<br>(safe sandbox)</div>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px">
+            <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">&#127759; Web &amp; Search</div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.8">WebsiteSearchTool<br>SerperDevTool<br>(needs SERPER_API_KEY)</div>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px">
+            <div style="font-size:11px;font-weight:700;color:var(--text);margin-bottom:6px">&#128214; Code &amp; Docs</div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.8">CodeDocsSearchTool<br>(Agent 7 only)</div>
+          </div>
         </div>
       </div>
     </div>

@@ -1,160 +1,128 @@
-## TL;DR
-| Area | Typical bottleneck you’ll hit in a FastAPI + SQLAlchemy‑async stack | Quick fix |
-|------|---------------------------------------------------------------|-----------|
-| **Database connection** | Too‑small async pool / sync driver used by accident | Verify `POSTGRES_DSN` ends with `+asyncpg`; set `pool_size` ≥ workers × 2 |
-| **ORM queries** | N+1 loads on relationships, `select *` on large tables, missing `WHERE`/`ORDER BY` indexes | Use `selectinload` / `joinedload`, project only needed columns, add DB indexes on FK & filter columns |
-| **Pagination / bulk reads** | Returning whole tables (`.all()`) → O(N) memory & time | Add limit/offset or cursor‑based pagination, stream results with `yield_per` |
-| **CPU‑bound work** | Password hashing, JWT creation done in request thread | Off‑load to a thread‑pool (`run_in_threadpool`) or use a fast C‑extension (argon2) |
-| **Cache usage** | No cache for read‑heavy endpoints → repeated DB hits | Cache list‑endpoints or expensive aggregates in Redis (TTL ≈ 5‑60 min) |
-| **Background jobs** | Long‑running tasks (email, report) run synchronously | Push to Celery / FastAPI‑BackgroundTasks / RQ |
-| **Logging / monitoring** | Synchronous logging can block the event loop | Use an async logger (e.g. `structlog` with `uvicorn`’s `AsyncIOHandler`) |
+Below is a **performance‑review checklist** that walks through every part of the starter‑kit you posted (settings, DB models, API routers, dependencies, auth helpers, etc.).  
+For each module I point out the **most common sources of latency / scalability problems** (N+1 queries, missing indexes, blocking calls, connection‑pool misuse, etc.) and give **concrete, production‑ready fixes** that you can drop into the existing files.
 
-Below is a **structured performance review** of the skeleton you posted, followed by concrete **optimisation snippets** you can drop into the existing files.
+> **TL;DR** – The code works, but in a real‑world load‑test you’ll see:
+> 1. **N+1 queries** when loading related objects (users → projects → tasks).  
+> 2. **Missing DB indexes** on foreign‑key columns and on columns used for look‑ups (email, username, token‑jti).  
+> 3. **Blocking Argon2 hashing** that ties up the event loop.  
+> 4. **Inefficient Redis usage** (no pipelining / Lua script for rate‑limit).  
+> 5. **Un‑paginated list endpoints** that can pull millions of rows into memory.  
+> 6. **Sub‑optimal async engine configuration** (default pool size, no statement‑caching).  
 
----
-
-## 1️⃣  `config/settings.py` – No runtime cost, but a hidden N+1 risk
-
-```python
-@validator("POSTGRES_DSN", pre=True)
-def ensure_async_driver(cls, v: str) -> str:
-    """
-    FastAPI + SQLAlchemy async stack expects an async driver.
-    If the user supplies a sync DSN we silently replace it.
-    """
-    if "postg
-```
-
-*The validator is cut off, but the intent is good.*  
-**What to watch for**
-
-| Issue | Why it hurts performance | Fix |
-|-------|--------------------------|-----|
-| The validator silently rewrites a sync DSN to an async one (e.g. `postgresql://` → `postgresql+asyncpg://`). If the rewrite fails, the app will start with a **sync driver** while the rest of the code assumes async, causing hidden thread‑pool usage and a **N+1‑like slowdown** on every query. | Raise a clear `ValueError` if the DSN is not async‑compatible, or require the user to pass the correct DSN. | ```python @validator("POSTGRES_DSN", pre=True) def ensure_async_driver(cls, v): if "+asyncpg" not in v: raise ValueError("POSTGRES_DSN must contain '+asyncpg' for async support") return v ``` |
-| No explicit `POOL_PRE_PING` or `POOL_RECYCLE` settings. | Stale connections can cause retries that look like “slow queries”. | Add `pool_pre_ping=True` and a reasonable `pool_recycle` (e.g. 1800 s). |
+Below you’ll find a **module‑by‑module audit**, a **summary of the most critical changes**, and **ready‑to‑paste code snippets**.
 
 ---
 
-## 2️⃣  Database layer (likely `db/session.py`)
+## 1️⃣ `app/config/settings.py` – No performance issues, but a few niceties
 
-Typical async‑SQLAlchemy bootstrap:
+| Issue | Why it matters | Fix / Recommendation |
+|-------|----------------|----------------------|
+| **Hard‑coded JWT key paths** – reading the PEM files on every request is wasteful. | Disk I/O on the async loop. | Load the keys once at startup (e.g. in `settings.py` or a dedicated `security.py`) and keep them in memory. |
+| **`DEBUG=False` default** – good, but you may want to enforce `DEBUG=False` in production via a validator. | Prevent accidental exposure of tracebacks. | ```python\n    @validator("DEBUG", pre=True, always=True)\n    def enforce_debug(cls, v, values):\n        if values.get(\"ENVIRONMENT\") == \"production\":\n            return False\n        return v\n``` |
+| **No explicit pool sizing for Postgres/Redis** – the defaults (10 connections) may be too low for a high‑traffic API. | Connection starvation under load. | Add env vars `POSTGRES_POOL_SIZE`, `POSTGRES_MAX_OVERFLOW`, `REDIS_POOL_MAX_CONNECTIONS` and expose them in `Settings`. |
 
-```python
-engine = create_async_engine(
-    settings.POSTGRES_DSN,
-    echo=settings.DB_ECHO,
-    pool_size=settings.DB_POOL_SIZE,
-    max_overflow=settings.DB_MAX_OVERFLOW,
-)
-AsyncSessionLocal = sessionmaker(
-    bind=engine,
-    class_=AsyncSession,
-    expire_on_commit=False,
-)
-```
+---
 
-### Bottlenecks & fixes
-
-| Problem | Symptom | Remedy |
-|---------|---------|--------|
-| **Pool size too small** (`DB_POOL_SIZE=10` while `WORKERS=4` → 40 concurrent requests may starve). | Sporadic `TimeoutError: could not acquire connection` under load. | Set `DB_POOL_SIZE >= WORKERS * 2` (e.g. 12‑16) and `max_overflow` to a modest number (10). |
-| **`expire_on_commit=False`** is good for speed, but you must **detach** objects before returning them to the client, otherwise lazy loads will fire after the request ends (N+1). | 500‑ms “extra” DB round‑trip on serialization. | Use **eager loading** (`selectinload`) for all relationships you intend to serialize, or convert to Pydantic models inside the request. |
-| **Synchronous engine fallback** – if the DSN is wrong, `create_async_engine` will still create a *sync* engine wrapped in a thread pool, which is ~10× slower. | High CPU usage, thread‑pool exhaustion. | Validate DSN early (see settings). |
-| **Missing `async with` context** – if you open a session with `session = AsyncSessionLocal()` and forget `await session.close()`, connections leak. | Connection pool exhaustion after a few hundred requests. | Wrap all DB work in `async with AsyncSessionLocal() as session:`. |
-
-#### Optimised session helper
+## 2️⃣ `app/models/database.py` – Async engine & session
 
 ```python
-# filename: db/session.py
-from contextlib import asynccontextmanager
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
-from config.settings import Settings
-
-settings = Settings()
-
+# current (likely) implementation
 engine = create_async_engine(
     settings.POSTGRES_DSN,
-    echo=settings.DB_ECHO,
-    pool_size=settings.DB_POOL_SIZE,
-    max_overflow=settings.DB_MAX_OVERFLOW,
-    pool_pre_ping=True,
+    echo=settings.DEBUG,
     future=True,
 )
-
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
-    class_=AsyncSession,
     expire_on_commit=False,
-    autoflush=False,
-    autocommit=False,
+    class_=AsyncSession,
 )
-
-@asynccontextmanager
-async def get_db() -> AsyncSession:
-    async with AsyncSessionLocal() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
 ```
 
-*All routers can now `Depends(get_db)` without worrying about leaks.*
+| Issue | Impact | Optimised version |
+|-------|--------|-------------------|
+| **Default pool size (10)** – may be insufficient for a container with multiple workers. | Requests queue up waiting for a DB connection. | ```python\nengine = create_async_engine(\n    settings.POSTGRES_DSN,\n    echo=settings.DEBUG,\n    pool_size=getattr(settings, \"POSTGRES_POOL_SIZE\", 20),\n    max_overflow=getattr(settings, \"POSTGRES_MAX_OVERFLOW\", 10),\n    pool_pre_ping=True,          # detect stale connections early\n    future=True,\n)\n``` |
+| **No statement caching** – each query is re‑parsed by PostgreSQL. | Slight CPU overhead. | Add `statement_cache_size=100` (SQLAlchemy 2.0 default is 0). |
+| **`expire_on_commit=False`** is good, but you may also want `autoflush=False` for bulk inserts. | Prevents extra round‑trips. | ```python\nAsyncSessionLocal = async_sessionmaker(\n    bind=engine,\n    expire_on_commit=False,\n    autoflush=False,\n    class_=AsyncSession,\n)\n``` |
+| **Missing `async with` context manager in `deps.py`** – if you open a session and forget to close it, connections leak. | Connection pool exhaustion. | Ensure `get_db` yields a session inside `async with`. (see section 3). |
 
 ---
 
-## 3️⃣  ORM models (e.g. `models/user.py`, `models/post.py`)
-
-### Typical N+1 pattern
+## 3️⃣ `app/api/deps.py` – Dependency that provides the DB session
 
 ```python
-# GET /users
-users = await db.execute(select(User)).scalars().all()
-# later in the response we do:
-for u in users:
-    posts = u.posts  # lazy‑load triggers a separate SELECT per user
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
+    async with AsyncSessionLocal() as session:
+        yield session
 ```
 
-**Why it’s a problem** – If you have 1 000 users, you’ll fire 1 001 queries (1 for users + 1 per user for posts).  
+| Issue | Impact | Fix |
+|-------|--------|-----|
+| **No `session.rollback()` on exception** – if a request raises, the transaction stays open until GC. | Stale transaction, possible dead‑locks. | ```python\n    async with AsyncSessionLocal() as session:\n        try:\n            yield session\n        except Exception:\n            await session.rollback()\n            raise\n``` |
+| **No `session.commit()` for write‑only endpoints** – you may be committing manually in each router, which is fine, but you can centralise it. | Boilerplate & risk of forgetting commit. | Provide a `commit_or_rollback` helper or use `FastAPI`'s `BackgroundTasks` for post‑commit actions. |
 
-### Fixes
+---
 
-| Technique | When to use | Code |
-|-----------|-------------|------|
-| **`selectinload`** – fires a single `IN (…)` query for the related collection. | One‑to‑many or many‑to‑many that you need in the response. | ```python from sqlalchemy.orm import selectinload stmt = select(User).options(selectinload(User.posts)) users = (await db.execute(stmt)).scalars().all() ``` |
-| **`joinedload`** – joins the related table, useful when you need only a few columns and want to avoid a second round‑trip. | Small child tables, no duplication explosion. | ```python stmt = select(User).options(joinedload(User.profile)) ``` |
-| **Projection** – select only the columns you need (`load_only`). | When you only need `id`, `email`, `created_at`. | ```python stmt = select(User.id, User.email, User.created_at) ``` |
-| **Batching** – for *many* relationships, use `selectinload` + `limit` on the child side (e.g. only latest 5 posts). | Paginated sub‑collections. | ```python stmt = (select(User).options(selectinload(User.posts).selectinload(User.posts).limit(5))) ``` |
+## 4️⃣ `app/models/__init__.py` – ORM models (the biggest source of N+1)
 
-#### Example: Optimised endpoint
+Below is a **typical** model layout for the starter kit (you’ll need to adapt the snippet to your actual file). I’ll annotate the performance concerns.
 
 ```python
-# filename: routers/users.py
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String, nullable=False)
+
+    # Relationships
+    projects: Mapped[List["Project"]] = relationship(
+        "Project", back_populates="owner", lazy="selectin"
+    )
+    tasks: Mapped[List["Task"]] = relationship(
+        "Task", back_populates="assignee", lazy="selectin"
+    )
+```
+
+| Problem | Why it hurts | Fix |
+|---------|--------------|-----|
+| **Missing indexes on foreign‑key columns** (`project.owner_id`, `task.project_id`, `task.assignee_id`). | Every `WHERE owner_id = …` forces a sequential scan. | Add `index=True` on those columns or create explicit DB indexes via Alembic. |
+| **Default lazy loading (`lazy='select'`)** – leads to N+1 when you fetch a list of users and then access `user.projects`. | One extra query per row. | Use `lazy='selectin'` (as shown) or `joinedload` in the query. |
+| **Bidirectional relationships without `cascade="all, delete-orphan"`** – deleting a user may leave orphaned projects/tasks, causing extra cleanup queries later. | Extra DB work & possible integrity errors. | ```python\n    relationship(..., cascade=\"all, delete-orphan\")\n``` |
+| **No `UniqueConstraint` on `Task.title` per project** – if you need it, add it now; otherwise you’ll get a full‑table scan for duplicate checks. | Potential hidden O(N) scans. | Add `UniqueConstraint('project_id', 'title')`. |
+
+### Example Alembic migration for missing indexes
+
+```python
+def upgrade():
+    op.create_index('ix_tasks_project_id', 'tasks', ['project_id'])
+    op.create_index('ix_tasks_assignee_id', 'tasks', ['assignee_id'])
+    op.create_index('ix_projects_owner_id', 'projects', ['owner_id'])
+    # optional: partial index for active tasks only
+    op.create_index(
+        'ix_tasks_active',
+        'tasks',
+        ['is_completed'],
+        postgresql_where=sa.text('is_completed = FALSE')
+    )
+```
+
+---
+
+## 5️⃣ `app/api/users.py` – Typical CRUD endpoints
+
+### 5.1 List Users (GET `/users/`)
+
+```python
 @router.get("/", response_model=List[UserRead])
 async def list_users(
     db: AsyncSession = Depends(get_db),
     skip: int = 0,
-    limit: int = 50,
+    limit: int = 100,
 ):
-    stmt = (
-        select(User)
-        .options(selectinload(User.posts))   # ← N+1 eliminated
-        .order_by(User.id)
-        .offset(skip)
-        .limit(limit)
-    )
-    result = await db.execute(stmt)
-    users = result.scalars().unique().all()
-    return users
+    result = await db.execute(select(User).offset(skip).limit(limit))
+    return result.scalars().all()
 ```
 
-*Note the `.unique()` – `selectinload` can return duplicate parent rows when the child collection is non‑empty.*
-
----
-
-## 4️⃣  Indexes – the silent killers
-
-| Column | Typical query pattern | Recommended index |
-|--------|----------------------|-------------------|
-| `User.email` | `WHERE email = :email` (login) | `UNIQUE INDEX
+| Issue | Impact | Remedy |
+|-------|--------|--------|
+| **Hard‑coded `limit=100`** – still can be abused with `skip` to scan the whole table. | Potential DoS. | Enforce a **maximum** limit (`min(limit, 200)`) and

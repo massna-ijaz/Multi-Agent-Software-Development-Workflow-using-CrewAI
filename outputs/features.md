@@ -1,43 +1,40 @@
-## 📄 Structured Specification  
-
-Below is a complete, traceable specification derived from the brief “joi”.  All items are grouped, prioritized, and linked to acceptance criteria so that developers, testers, and stakeholders can see exactly what must be built and how success will be measured.
+## 📋 Structured Specification – Task Management API  
 
 ---
 
 ### 1️⃣ Prioritized Functional Features  
 
-| # | Feature | Description | Priority | Acceptance Criteria (linked) |
-|---|---------|-------------|----------|------------------------------|
-| F‑01 | **User Registration & Login** | New users can create an account (email + password) and existing users can log in. Passwords are stored securely (bcrypt/argon2). | 🔴 Must | AC‑F01 |
-| F‑02 | **OAuth Social Sign‑In** | Users may sign‑in with Google, Facebook, or GitHub. Account linking is supported. | 🟡 Should | AC‑F02 |
-| F‑03 | **Profile Management** | Users can view and edit their profile (name, avatar, contact info). Changes are persisted immediately. | 🟡 Should | AC‑F03 |
-| F‑04 | **Search & Filter** | A global search bar that filters “items” (see Data Entities) by name, tags, or date. Supports pagination. | 🟢 Nice | AC‑F04 |
-| F‑05 | **Real‑time Notifications** | In‑app toast notifications for events (e.g., new message, friend request). Delivered via WebSocket/Server‑Sent Events. | 🟢 Nice | AC‑F05 |
-| F‑06 | **Admin Dashboard** | Admins can view system metrics, manage users, and moderate content. Includes role‑based access control. | 🔴 Must | AC‑F06 |
-| F‑07 | **Export / Import Data** | Users can export their data (CSV/JSON) and import it back. Validation is performed on import. | 🟡 Should | AC‑F07 |
-| F‑08 | **Multi‑language UI** | UI strings are externalised; users can switch between at least English & Spanish. | 🟢 Nice | AC‑F08 |
-
-> **How to read the table** – The **Priority** column uses the emoji legend you requested:  
-> - 🔴 **Must** – non‑negotiable for MVP.  
-> - 🟡 **Should** – important but can be deferred to a later sprint.  
-> - 🟢 **Nice** – optional enhancements that add value.
+| Priority | Feature | Short Description |
+|----------|---------|-------------------|
+| 🔴 **Must** | **User Registration & Login** | End‑users can sign‑up and obtain a JWT token via `/auth/register` and `/auth/login`. |
+| 🔴 **Must** | **JWT Authentication & Authorization** | All protected endpoints require a valid JWT (Bearer). Middleware validates token and extracts user ID/role. |
+| 🔴 **Must** | **Project CRUD** | Create, read, update, delete projects (`/projects`). Only the project owner (or admin) can modify/delete. |
+| 🔴 **Must** | **Task CRUD within a Project** | Tasks belong to a project (`/projects/:projectId/tasks`). Create, list, update, delete. Tasks have status, assignee, due date, priority. |
+| 🔴 **Must** | **Comment CRUD on Tasks** | Users can add, edit, delete comments on a task (`/tasks/:taskId/comments`). Only comment author or admin can edit/delete. |
+| 🔴 **Must** | **Role‑Based Access Control (RBAC)** | Roles: **Admin**, **Project Owner**, **Member**, **Guest**. Permissions enforced per endpoint. |
+| 🟡 **Should** | **Task Assignment & Notification Hook** | Assign a task to a user; emit an event (e.g., WebSocket or webhook) that downstream services can listen to. |
+| 🟡 **Should** | **Search & Filtering** | Query parameters to filter projects/tasks by status, assignee, tags, date ranges, full‑text search on titles/descriptions. |
+| 🟡 **Should** | **Pagination & Sorting** | Standard `page`, `limit`, `sort` query params for list endpoints. |
+| 🟢 **Nice** | **File Attachments** | Allow uploading files to tasks/comments (store metadata, link to external storage). |
+| 🟢 **Nice** | **Activity Log / Audit Trail** | Record every create/update/delete action with user, timestamp, and diff. |
+| 🟢 **Nice** | **Bulk Operations** | Bulk create/update/delete of tasks via CSV/JSON payloads. |
+| 🟢 **Nice** | **Internationalisation (i18n) of Error Messages** | Return error messages in the language requested via `Accept-Language`. |
 
 ---
 
-### 2️⃣ Non‑Functional Requirements (NFRs)
+### 2️⃣ Non‑Functional Requirements  
 
-| # | NFR | Description | Priority |
-|---|-----|-------------|----------|
-| N‑01 | **Security** | All passwords hashed with Argon2id; TLS 1.3 enforced; OWASP Top 10 mitigations. | 🔴 Must |
-| N‑02 | **Performance** | 95 % of API calls must respond ≤ 300 ms under load of 500 concurrent users. | 🔴 Must |
-| N‑03 | **Scalability** | System must scale horizontally; stateless app servers; DB sharding/partitioning ready for >10 M records. | 🟡 Should |
-| N‑04 | **Availability** | 99.9 % uptime SLA; automatic fail‑over across two availability zones. | 🟡 Should |
-| N‑05 | **Maintainability** | Code coverage ≥ 80 %; linting & formatting enforced; CI pipeline with automated tests. | 🔴 Must |
-| N‑06 | **Accessibility** | WCAG 2.1 AA compliance for all UI components. | 🟡 Should |
-| N‑07 | **Internationalisation** | All UI text externalised; locale files version‑controlled. | 🟢 Nice |
-| N‑08 | **Data Privacy** | GDPR‑compliant: right to erasure, data export, consent logging. | 🔴 Must |
-| N‑09 | **Logging & Monitoring** | Centralised structured logs (ELK/EFK); health checks; alerting on error‑rate > 1 %. | 🟡 Should |
-| N‑10 | **Backup & Recovery** | Daily incremental backups; RPO ≤ 4 h, RTO ≤ 2 h. | 🟡 Should |
+| Priority | Category | Requirement |
+|----------|----------|-------------|
+| 🔴 **Must** | **Security** | • JWT signed with RSA‑256 (asymmetric) <br>• Passwords hashed with Argon2id <br>• HTTPS enforced (TLS 1.2+) <br>• Rate‑limit: 100 requests/ minute per IP <br>• OWASP Top 10 mitigations (SQLi, XSS, CSRF, etc.) |
+| 🔴 **Must** | **Performance** | • 95th‑percentile response time ≤ 200 ms for read endpoints under 100 RPS <br>• Write endpoints ≤ 300 ms under 50 RPS |
+| 🔴 **Must** | **Scalability** | • Stateless API servers (horizontal scaling) <br>• Data store sharding/partitioning strategy for projects & tasks |
+| 🔴 **Must** | **Reliability & Availability** | • 99.9 % uptime SLA <br>• Automatic health‑checks & graceful shutdown <br>• Retry logic for transient DB/network errors |
+| 🟡 **Should** | **Observability** | • Structured JSON logs (request ID, user ID, latency) <br>• Metrics exposed via Prometheus (`/metrics`) <br>• Distributed tracing (OpenTelemetry) |
+| 🟡 **Should** | **Maintainability** | • Clean architecture (controllers → services → repositories) <br>• 80 %+ unit test coverage <br>• API versioning (`/v1/…`) |
+| 🟢 **Nice** | **Deployability** | • Dockerfile + Docker‑Compose for local dev <br>• Helm chart for Kubernetes <br>• CI/CD pipeline (GitHub Actions) |
+| 🟢 **Nice** | **Documentation** | • OpenAPI 3.0 spec generated automatically <br>• Interactive Swagger UI <br>• README with quick‑start guide |
+| 🟢 **Nice** | **Compliance** | • GDPR‑compatible data deletion endpoint (`/users/me`) <br>• Data retention policy configurable |
 
 ---
 
@@ -45,71 +42,45 @@ Below is a complete, traceable specification derived from the brief “joi”.  
 
 | Role | Description | Permissions (high‑level) |
 |------|-------------|--------------------------|
-| **Visitor** | Unauthenticated user browsing public pages. | View public content, access login/registration. |
-| **Member** | Authenticated regular user. | F‑01, F‑02, F‑03, F‑04, F‑05, F‑07, F‑08; read own data; create/edit own items. |
-| **Moderator** | Elevated member with content‑moderation rights. | All Member permissions + delete/flag inappropriate items, view moderation queue. |
-| **Admin** | System administrator. | Full access: all functional features, admin dashboard (F‑06), user management, system settings, NFR‑related controls (e.g., backup). |
-
-*Roles are enforced via RBAC middleware; each API endpoint declares required role(s).*
+| **Admin** | System‑wide super‑user | • Manage all projects, tasks, comments <br>• Manage users & roles <br>• View audit logs |
+| **Project Owner** | Creator of a project | • Full CRUD on own projects <br>• Manage members of the project (invite/remove) <br>• Full CRUD on tasks/comments within the project |
+| **Member** | Assigned to a project | • View project & tasks <br>• Create/Update/Delete tasks they are assigned to or have created <br>• Add/Edit/Delete own comments |
+| **Guest** | Read‑only external stakeholder | • View projects & tasks (no write) <br>• No comment creation |
+| **Unauthenticated** | Public internet user | • Access only `/auth/*` endpoints (register, login) <br>• No access to any other resources |
 
 ---
 
-### 4️⃣ Data Entities  
+### 4️⃣ Data Entities (ER‑style)  
 
-| Entity | Key Attributes | Relationships | Notes |
-|--------|----------------|---------------|-------|
-| **User** | `id (UUID)`, `email`, `passwordHash`, `name`, `avatarUrl`, `locale`, `role`, `createdAt`, `updatedAt` | 1‑M **Item**, 1‑M **Notification**, M‑M **OAuthProvider** | Sensitive fields encrypted at rest. |
-| **OAuthProvider** | `id`, `providerName`, `providerUserId`, `accessToken`, `refreshToken`, `expiresAt` | M‑1 **User** | Used for social sign‑in linking. |
-| **Item** | `id (UUID)`, `ownerId (FK)`, `title`, `description`, `tags (array)`, `status`, `createdAt`, `updatedAt` | M‑1 **User**, 1‑M **Comment** | Core domain object searchable via F‑04. |
-| **Comment** | `id`, `itemId (FK)`, `authorId (FK)`, `content`, `createdAt` | M‑1 **Item**, M‑1 **User** | Moderation applies. |
-| **Notification** | `id`, `userId (FK)`, `type`, `payload (JSON)`, `isRead`, `createdAt` | M‑1 **User** | Delivered via WebSocket. |
-| **SystemMetric** | `id`, `name`, `value`, `timestamp` | — | Populated for admin dashboard (F‑06). |
-| **BackupRecord** | `id`, `filePath`, `size`, `createdAt`, `status` | — | Used by N‑10. |
-
-*All tables include standard audit columns (`createdAt`, `updatedAt`).*
+| Entity | Key Fields | Relationships | Important Constraints |
+|--------|------------|---------------|-----------------------|
+| **User** | `id (UUID PK)`, `email (unique)`, `password_hash`, `full_name`, `role (enum)`, `created_at`, `updated_at` | 1‑M **Project** (owner) <br> M‑M **ProjectMember** (membership) <br> 1‑M **Task** (assignee) <br> 1‑M **Comment` (author) | Email must be verified (optional). |
+| **Project** | `id (UUID PK)`, `name`, `description`, `owner_id (FK → User)`, `created_at`, `updated_at` | 1‑M **Task** <br> M‑M **ProjectMember** (users with access) | Owner cannot be null. |
+| **ProjectMember** | `project_id (FK)`, `user_id (FK)`, `role_in_project (enum: owner/member/guest)`, `joined_at` | Composite PK (`project_id`, `user_id`) | Enforces per‑project RBAC. |
+| **Task** | `id (UUID PK)`, `project_id (FK)`, `title`, `description`, `status (enum)`, `priority (enum)`, `assignee_id (FK → User, nullable)`, `due_date`, `created_by (FK → User)`, `created_at`, `updated_at` | 1‑M **Comment** | Status defaults to `TODO`. |
+| **Comment** | `id (UUID PK)`, `task_id (FK)`, `author_id (FK → User)`, `content`, `created_at`, `updated_at` | — | Content length ≤ 2000 chars. |
+| **AuditLog** (optional) | `id (PK)`, `entity_type`, `entity_id`, `action (enum)`, `performed_by (FK → User)`, `timestamp`, `payload_before`, `payload_after` | — | Write‑only for compliance. |
+| **RefreshToken** (optional) | `token (hash PK)`, `user_id (FK)`, `issued_at`, `expires_at`, `revoked_at` | — | Enables token rotation. |
 
 ---
 
 ### 5️⃣ Acceptance Criteria  
 
-#### AC‑F01 – User Registration & Login  
-1. **Given** a visitor on the registration page, **when** they submit a valid email & password, **then** a new `User` record is created and a verification email is sent.  
-2. **Given** a registered user, **when** they log in with correct credentials, **then** a JWT (or session cookie) is issued and the user is redirected to their dashboard.  
-3. **Given** an invalid password, **when** login is attempted, **then** an error “Invalid credentials” is shown (no user enumeration).  
+#### 5.1 Authentication & Authorization  
+1. **Given** a new user registers with a unique email and password, **when** they POST to `/auth/register`, **then** they receive a `201 Created` with a JWT and refresh token.  
+2. **Given** valid credentials, **when** they POST to `/auth/login`, **then** they receive a JWT (expires in 15 min) and a refresh token.  
+3. **Given** an expired or tampered JWT, **when** they call any protected endpoint, **then** the API returns `401 Unauthorized`.  
+4. **Given** a user with role **Member**, **when** they attempt to delete a project they do not own, **then** the API returns `403 Forbidden`.  
 
-#### AC‑F02 – OAuth Social Sign‑In  
-1. User can click a “Sign in with Google” button → OAuth flow completes → a `User` is created or linked.  
-2. If the email returned by the provider already exists, the accounts are merged (same `User.id`).  
-3. Failure in the OAuth exchange shows a friendly error and logs the incident.  
+#### 5.2 Project Management  
+5. **Given** an authenticated **Project Owner**, **when** they POST `/projects` with valid payload, **then** a project is created and returned with `201 Created`.  
+6. **Given** a project ID, **when** the owner or admin GET `/projects/:id`, **then** the full project details are returned (`200 OK`).  
+7. **Given** a non‑owner trying to PATCH `/projects/:id`, **then** response is `403 Forbidden`.  
 
-#### AC‑F03 – Profile Management  
-1. Authenticated users can view a profile page pre‑populated with current data.  
-2. Updating any field triggers a PATCH request; on success the UI reflects the change instantly.  
-3. Avatar upload validates file type (png/jpg) and size ≤ 2 MB; stored in object storage with a generated URL.  
+#### 5.3 Task Management  
+8. **Given** a valid project ID and an authenticated member, **when** they POST `/projects/:projectId/tasks`, **then** a task is created (`201 Created`).  
+9. **Given** a task ID, **when** the assignee or creator PATCH `/tasks/:id` to change status, **then** the status updates and `200 OK` is returned.  
+10. **Given** a task belonging to a project the user cannot access, **when** they GET `/tasks/:id`, **then** `404 Not Found` (or `403` depending on design) is returned.  
 
-#### AC‑F04 – Search & Filter (Nice)  
-1. Search bar accepts free‑text; results are returned within 200 ms for ≤ 10 k items.  
-2. Filters: tag multi‑select, date range, status dropdown.  
-3. Pagination controls (next/prev, page size) work and preserve current filters.  
-
-#### AC‑F05 – Real‑time Notifications (Nice)  
-1. When an event (e.g., new comment on a user’s item) occurs, a WebSocket message is pushed to the user’s client.  
-2. The UI shows a toast with the message; clicking it navigates to the relevant page and marks the notification as read.  
-
-#### AC‑F06 – Admin Dashboard (Must)  
-1. Only users with role **Admin** can access `/admin`.  
-2. Dashboard displays: active users count, error rate, recent backups, and a user‑management table (search, edit role, deactivate).  
-3. All admin actions are logged with actor, timestamp, and payload.  
-
-#### AC‑F07 – Export / Import Data (Should)  
-1. Export button generates a downloadable CSV/JSON containing the user’s `Item` records.  
-2. Import accepts a file, validates schema, and creates/updates items; on error, a detailed report is shown.  
-
-#### AC‑F08 – Multi‑language UI (Nice)  
-1. Language selector persists choice in user profile and a cookie.  
-2. All static strings are pulled from locale JSON files; missing keys fall back to English.  
-
-#### NFR Acceptance (selected)  
-
-- **N‑01 Security** – Pen‑test report shows no critical/high OWASP findings.  
-- **N‑02 Performance** –
+#### 5.4 Comments  
+11. **Given** an authenticated user, **when** they POST `/tasks/:taskId/comments` with content ≤ 2000 chars, **then**

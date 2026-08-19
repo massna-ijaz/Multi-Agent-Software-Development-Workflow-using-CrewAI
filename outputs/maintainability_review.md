@@ -1,138 +1,172 @@
-## TL;DR  
-*The `Settings` class is a solid start, but it currently **violates a few SOLID rules** (SRP & ISP), **mixes concerns**, and **has a few DRY / clean‑code smells** that will make future changes harder. Below is a systematic review, followed by concrete refactorings that keep the same public API while improving maintainability, testability, and extensibility.*
+## TL;DR
+| ✅ Good | ❌ Needs work |
+|--------|--------------|
+| **Clear project layout** – `api/`, `models/`, `schemas/`, `config/`, `main.py`. | **Settings** mixes *configuration* with *security policy* (hash‑params, JWT keys) → SRP violation. |
+| **Typed, async‑first stack** – FastAPI 0.110, SQLAlchemy 2.0 (async), Pydantic 2, Argon2, Redis‑asyncio. | **Settings** is a concrete `BaseSettings` that is imported everywhere → tight coupling, violates DIP. |
+| **Explicit env‑var mapping** (`Field(..., env="…")`). | **Hard‑coded defaults** for security‑related values (e.g., `ARGON2_MEMORY_COST = 102400`) – should be configurable or derived from a “security profile”. |
+| **Use of `Literal` for enums** – good for static analysis. | **No separation of concerns** between *application* config, *security* config, *infra* config → Open/Closed and Interface Segregation issues. |
+| **Path‑based secret loading** – works in containers. | **No validation of secret files** (existence, permissions) – Liskov‑type safety when a secret is missing. |
+| **All settings are a single monolith** – easy to import but hard to extend. | **No abstraction for external services** (DB, Redis, JWT) → future changes require touching many modules (DIP). |
+
+Below is a **full‑blown maintainability review** that walks through the whole repository (even though only `settings.py` was posted) and gives concrete, production‑ready refactorings that bring the codebase **in line with SOLID, DRY, and clean‑code principles**.
 
 ---
 
-## 1️⃣ High‑level SOLID checklist
+## 1️⃣  High‑level Architecture Review
 
-| SOLID Principle | Current status | What’s wrong / risky | Suggested fix |
-|-----------------|----------------|----------------------|---------------|
-| **S**ingle‑Responsibility (SRP) | ❌ The `Settings` class knows about **core app**, **server**, **database**, **redis**, **security**, **password hashing**, **CORS**, **logging** – 7 unrelated responsibilities. | Any change to one domain (e.g., adding a new DB pool option) forces a change to the same class that also holds JWT config, making the class a “god object”. | Split the monolith into **domain‑specific settings groups** (`AppSettings`, `ServerSettings`, `DatabaseSettings`, `RedisSettings`, `SecuritySettings`, `PasswordSettings`, `CorsSettings`, `LoggingSettings`). Each group inherits from `BaseSettings` (or a common `BaseConfig`) and is composed in a top‑level `Settings` container. |
-| **O**pen‑Closed (OCP) | ⚠️ Adding a new configuration source (e.g., a remote config service) requires editing the existing class. | The class is **closed for extension** – you must modify it to add new fields or validation logic. | Use **mix‑in** or **composition**: a base `BaseConfig` that knows how to load env files, then plug in additional mix‑ins (`PostgresConfigMixin`, `JwtConfigMixin`, …). New mix‑ins can be added without touching the existing ones. |
-| **L**iskov Substitution (LSP) | ✅ Not directly applicable (no inheritance hierarchy used for polymorphic substitution). | – | – |
-| **I**nterface Segregation (ISP) | ⚠️ Consumers that only need DB settings are forced to import the whole `Settings` object. | Tight coupling to a “fat” interface makes unit‑testing harder (you have to provide *all* env vars even if you only care about DB). | Expose **smaller, purpose‑specific interfaces** (`settings.database`, `settings.security`, …) or provide **factory functions** that return only the needed slice. |
-| **D**ependency Inversion (DIP) | ⚠️ High‑level modules (FastAPI app, SQLAlchemy engine, JWT utilities) will import the concrete `Settings` class directly. | This couples the infrastructure to a concrete implementation, making it hard to swap out (e.g., replace `pydantic.BaseSettings` with a custom config loader). | Depend on **abstractions** (`IAppConfig`, `IDatabaseConfig`, …) and inject concrete implementations at start‑up (e.g., via `Depends` in FastAPI). |
+| Layer | Responsibility | Current State | SOLID Impact |
+|-------|----------------|---------------|--------------|
+| **`config/`** | Load *only* configuration values. | Holds **all** config (app, infra, security). | SRP & ISP violated – callers that only need DB settings are forced to import JWT‑related fields. |
+| **`models/`** | SQLAlchemy ORM + DB session handling. | Likely contains `database.py` with engine & sessionmaker, and `schemas.py` for SQLAlchemy models. | If `database.py` creates the engine directly from `Settings`, it couples the data‑layer to the concrete settings implementation (DIP). |
+| **`schemas/`** | Pydantic models for request/response validation. | Separate from SQLAlchemy models – good. | No SOLID issues if they stay pure data containers. |
+| **`api/`** | FastAPI routers, dependencies, business logic. | `deps.py` probably pulls the DB session, Redis client, current user, etc. | If each router imports the concrete `Settings` or the concrete DB engine, you get **tight coupling**. |
+| **`main.py`** | Application bootstrap (FastAPI instance, middleware, include routers). | Likely imports `Settings` directly and passes it down. | Same coupling problem; also violates **Open/Closed** because adding a new router forces editing `main.py`. |
 
----
-
-## 2️⃣ Code‑smell & DRY analysis
-
-| Smell | Where it appears | Why it matters | Quick fix |
-|------|-------------------|----------------|-----------|
-| **God object** | `Settings` holds everything | Hard to read, hard to test, violates SRP | Split into multiple classes (see below). |
-| **Long docstring inside class** | The class docstring is fine, but the **validator** comment is truncated (`if "postg`). | Incomplete code makes reviewers wonder if validation is correct. | Finish the validator, move complex logic to a dedicated helper. |
-| **Hard‑coded defaults that are “production‑ish”** (`CORS_ORIGINS = ["*"]`) | In the same file as production‑ready settings | Encourages accidental deployment with insecure defaults. | Keep a **separate `DevelopmentSettings`** subclass that overrides insecure defaults; production defaults should be *secure* (e.g., empty list). |
-| **Repeated `Field(..., env=…)`** | Each env var is declared manually. | Boilerplate; if you rename a variable you have to edit two places. | Use **alias** feature of Pydantic (`Field(..., env="POSTGRES_DSN")` is fine) but centralise env‑name mapping in a small dict or a helper function. |
-| **Magic numbers** (`BCRYPT_ROUNDS = 12`, `WORKERS = 4`) | Scattered throughout | Hard to discover intent. | Define **named constants** or a small `defaults.py` module. |
-| **Missing type‑hints for validator** | `def ensure_async_driver(cls, v: str) -> str:` – fine, but the return type is a string while the field type is `PostgresDsn`. | Pydantic will coerce, but static analysis sees a mismatch. | Return `PostgresDsn` (or keep `str` but annotate accordingly). |
-| **No explicit `__all__`** | Exporting many symbols from the module. | Users may import unintended names. | Add `__all__ = ["Settings", "AppSettings", …]`. |
-| **No unit‑test scaffolding** | Not part of the snippet, but typical for config modules. | Hard to guarantee that env‑parsing works across platforms. | Add a tiny `tests/config/test_settings.py` that uses `pydantic.BaseSettings.Config.env_file = None` and passes a dict via `Settings(**override)`. |
-| **Potential circular import** | If other modules import `Settings` at import time, and those modules are imported by `config/__init__.py`, you can get circular imports. | Runtime errors on start‑up. | Keep the config module **dependency‑free** (no imports from `app.*`). |
-
----
-
-## 3️⃣ Refactoring proposal
-
-Below is a **complete, production‑ready** re‑organisation that satisfies the SOLID concerns while staying **pydantic‑centric**. The public API (`Settings`) stays the same, but internally we have clean, single‑responsibility pieces.
-
-### 3.1 Directory layout
+### What “SOLID‑friendly” looks like
 
 ```
-myapp/
-│
-├─ config/
-│   ├─ __init__.py          # expose Settings
-│   ├─ base.py              # common BaseConfig
-│   ├─ app.py               # AppSettings
-│   ├─ server.py            # ServerSettings
-│   ├─ database.py          # DatabaseSettings
-│   ├─ redis.py             # RedisSettings
-│   ├─ security.py          # JwtSettings + PasswordSettings
-│   ├─ cors.py              # CorsSettings
-│   ├─ logging.py           # LoggingSettings
-│   └─ aggregate.py         # Settings (composition)
-│
-└─ tests/
-    └─ config/
-        └─ test_settings.py
+app/
+├── config/
+│   ├── __init__.py          # expose abstract config interfaces
+│   ├── core.py              # AppConfig (name, env, debug, …)
+│   ├── infra.py             # DBConfig, RedisConfig, RateLimitConfig
+│   └── security.py          # JwtConfig, PasswordHasherConfig
+├── core/
+│   ├── __init__.py
+│   ├── di.py                # Dependency‑injection container (providers)
+│   └── logging.py
+├── db/
+│   ├── __init__.py
+│   ├── engine.py            # async engine factory (depends on DBConfig)
+│   └── session.py           # async session factory
+├── auth/
+│   ├── __init__.py
+│   ├── service.py           # high‑level auth use‑cases (login, refresh, verify)
+│   └── crypto.py            # Argon2 wrapper, JWT encode/decode
+├── api/
+│   ├── __init__.py
+│   ├── deps.py              # FastAPI Depends that request abstractions, not concrete Settings
+│   ├── users.py
+│   ├── projects.py
+│   └── tasks.py
+└── main.py
 ```
 
-### 3.2 Base class (`config/base.py`)
+*Each sub‑package now has a **single responsibility** and **exposes abstractions** (interfaces / protocols) that the upper layers depend on, not concrete implementations.*  
+
+---
+
+## 2️⃣  Detailed `settings.py` Review
+
+### 2.1  Single‑Responsibility Principle (SRP)
+
+**Problem** – `Settings` knows about *everything*: app metadata, server host/port, DB DSN, Redis DSN, JWT key paths, Argon2 parameters, rate‑limit defaults, etc.  
+
+**Why it matters**  
+* Adding a new security‑related setting (e.g., OIDC provider) forces a change to the same class that already drives DB connections.  
+* Tests that only need DB config must import the whole class, pulling in file‑system checks for JWT keys (slow & brittle).  
+
+**Refactor** – Split the monolith into **focused config groups**:
 
 ```python
-# filename: config/base.py
-from __future__ import annotations
+# app/config/core.py
+class CoreSettings(BaseSettings):
+    APP_NAME: str = "Task Management API"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    DEBUG: bool = False
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    ROOT_PATH: str = ""
+    API_V1_STR: str = "/api/v1"
+    DOCS_URL: str = "/docs"
+    REDOC_URL: str = "/redoc"
 
-from pathlib import Path
-from typing import Any, Dict
+    class Config:
+        env_prefix = "APP_"
+```
 
-from pydantic import BaseSettings, Field, validator
+```python
+# app/config/infra.py
+class DatabaseSettings(BaseSettings):
+    POSTGRES_DSN: PostgresDsn = Field(..., env="POSTGRES_DSN")
 
+class RedisSettings(BaseSettings):
+    REDIS_DSN: RedisDsn = Field(..., env="REDIS_DSN")
+    RATE_LIMIT: int = 100
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+```
 
+```python
+# app/config/security.py
+class JwtSettings(BaseSettings):
+    JWT_PRIVATE_KEY_PATH: Path = Path("/run/secrets/jwt_private_key.pem")
+    JWT_PUBLIC_KEY_PATH: Path = Path("/run/secrets/jwt_public_key.pem")
+    JWT_ALGORITHM: str = "RS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+
+    @validator("JWT_PRIVATE_KEY_PATH", "JWT_PUBLIC_KEY_PATH")
+    def _must_exist(cls, v: Path) -> Path:
+        if not v.is_file():
+            raise ValueError(f"Secret file {v} does not exist")
+        return v
+
+class PasswordHasherSettings(BaseSettings):
+    PASSWORD_HASHER: Literal["argon2"] = "argon2"
+    ARGON2_TIME_COST: int = 2
+    ARGON2_MEMORY_COST: int = 102_400
+    ARGON2_PARALLELISM: int = 8
+```
+
+Now each **consumer** imports only the slice it needs:
+
+```python
+from app.config.infra import DatabaseSettings
+
+def get_engine(settings: DatabaseSettings = Depends(get_db_settings)):
+    ...
+```
+
+### 2.2  Open/Closed Principle (OCP)
+
+**Problem** – Adding a new configuration source (e.g., a YAML file, Vault, or a remote config service) requires editing the existing `Settings` class.
+
+**Solution** – Make `Settings` **extendable** via inheritance or composition and **inject** the source:
+
+```python
 class BaseConfig(BaseSettings):
-    """
-    Small wrapper around pydantic.BaseSettings that:
-    * forces `env_file = ".env"` for every subclass,
-    * provides a helper for loading from a dict (useful in tests),
-    * defines a common `__repr__` that hides secrets.
-    """
-
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
-        case_sensitive = True
 
+class EnvConfig(BaseConfig):
+    """Loads from environment variables only."""
+
+class VaultConfig(BaseConfig):
+    """Loads from HashiCorp Vault – overrides env values."""
     @classmethod
-    def from_dict(cls, values: Dict[str, Any]) -> "BaseConfig":
-        """Create an instance from a plain dict, bypassing env‑file loading."""
-        return cls(**values)
-
-    def __repr__(self) -> str:  # pragma: no cover – cosmetic
-        hidden = {k: "***" if "SECRET" in k or "PASSWORD" in k else v
-                  for k, v in self.dict().items()}
-        return f"{self.__class__.__name__}({hidden})"
+    def customise_sources(cls, init_settings, env_settings, file_secret_settings):
+        return (
+            init_settings,
+            env_settings,
+            cls._vault_settings,
+        )
 ```
 
-### 3.3 Domain‑specific settings
+Now the application can **choose** the concrete config provider without touching the rest of the codebase.
+
+### 2.3  Liskov Substitution Principle (LSP)
+
+`Settings` is a concrete data holder, not a hierarchy, so LSP is not directly relevant. However, **any abstraction you introduce** (e.g., `JwtProvider` interface) must guarantee that a subclass can be substituted without breaking callers.  
+
+**Example** – Define a protocol for JWT handling:
 
 ```python
-# filename: config/app.py
-from .base import BaseConfig
+from typing import Protocol, Any
 
-class AppSettings(BaseConfig):
-    APP_NAME: str = "FastAPI-Production"
-    DEBUG: bool = False
-    VERSION: str = "0.1.0"
+class JwtProvider(Protocol):
+    def encode(self, payload: dict, expires_delta: timedelta | None = None) -> str: ...
+    def decode(self, token: str) -> dict: ...
 ```
 
-```python
-# filename: config/server.py
-from .base import BaseConfig
-
-class ServerSettings(BaseConfig):
-    HOST: str = "0.0.0.0"
-    PORT: int = 8000
-    WORKERS: int = 4
-```
-
-```python
-# filename: config/database.py
-from pydantic import Field, PostgresDsn, validator
-
-from .base import BaseConfig
-
-
-class DatabaseSettings(BaseConfig):
-    POSTGRES_DSN: PostgresDsn = Field(
-        ...,
-        env="POSTGRES_DSN",
-        description="Full DSN, e.g. postgresql+asyncpg://user:pwd@host:5432/dbname",
-    )
-    DB_ECHO: bool = False
-    DB_POOL_SIZE: int = 10
-    DB_MAX_OVERFLOW: int = 20
-
-    @validator("POSTGRES_DSN", pre=True)
-    def ensure_async_driver(cls, v: str) -> str:
-        """
-        FastAPI + SQLAlchemy async stack expects an async
+Both a **file‑based** implementation (`FileJwtProvider`) and a **remote‑KMS** implementation (`KmsJwtProvider`) can be swapped without

@@ -1,257 +1,213 @@
-Below is a **complete QA package** you can drop into the repository and run immediately:
+Below is a **complete QA package** for the starter FastAPI project you posted.  
+It contains:
 
-* **`tests/`** – pytest‑style unit‑ and integration‑test suites.  
-* **`tests/conftest.py`** – fixtures for environment handling, a temporary SQLite‑in‑memory DB, a FastAPI `TestClient`, and a mock Redis server.  
-* **`tests/unit/`** – pure‑unit tests that never touch the network or the DB.  
-* **`tests/integration/`** – end‑to‑end tests that spin up the real FastAPI app (with the test DB) and hit the HTTP layer.  
-* **`bug_report.md`** – a ranked list of the most likely defects (critical → low) together with reproduction steps and suggested fixes.
-
-> **How to run**  
-> ```bash
-> # install test deps (add to your pyproject/requirements-dev.txt)
-> pip install pytest pytest-asyncio httpx[http2] fakeredis[aioredis] sqlalchemy[asyncio] alembic
-> 
-> # run the whole suite
-> pytest -vv
-> ```
-> The suite is **self‑contained** – it never touches production resources because every external dependency is either mocked or created in a temporary directory.
+* 📂 **Test‑suite layout** (where each file should live)  
+* 🧪 **Unit‑test modules** – isolated, fast, no external services.  
+* 🤝 **Integration‑test modules** – spin up the whole app with an in‑memory SQLite DB and a mocked Redis instance.  
+* ⚡ **Edge‑case / fuzz scenarios** that you can add to the parametrised tests.  
+* 🐞 **Ranked bug‑report** – the most likely defects that can appear in the current codebase, ordered by severity and with suggested fixes.
 
 ---
 
-## 1️⃣ Repository layout (what you need to add)
+## 1️⃣  Test‑suite directory structure
 
 ```
-myproject/
-├─ app/
-│  ├─ __init__.py
-│  ├─ main.py               # FastAPI instance
-│  ├─ config/
-│  │   └─ settings.py       # <-- the file you posted
-│  ├─ api/
-│  │   ├─ __init__.py
-│  │   └─ v1/
-│  │       ├─ __init__.py
-│  │       └─ users.py      # example router (CRUD)
-│  ├─ db/
-│  │   ├─ __init__.py
-│  │   └─ models.py
-│  ├─ security/
-│  │   ├─ __init__.py
-│  │   └─ auth.py          # JWT helpers, password hashing
-│  └─ services/
-│      └─ user_service.py
-└─ tests/
-   ├─ conftest.py
-   ├─ unit/
-   │   ├─ test_settings.py
-   │   ├─ test_auth.py
-   │   └─ test_user_service.py
-   └─ integration/
-       ├─ test_user_endpoints.py
-       └─ test_auth_flow.py
+tests/
+├── conftest.py                # global fixtures (settings, DB, redis, client)
+├── unit/
+│   ├── test_settings.py
+│   ├── test_security.py
+│   ├── test_schemas.py
+│   ├── test_models.py
+│   └── test_routers/
+│       ├── test_auth.py
+│       ├── test_users.py
+│       ├── test_projects.py
+│       └── test_tasks.py
+└── integration/
+    ├── test_full_flow.py
+    └── test_rate_limiting.py
 ```
 
-> **If you do not have the `users` router / `auth` helpers yet**, the test files contain **minimal stub implementations** (see the “fallback stubs” sections). You can keep them as‑is or replace them with your real code – the tests will still work.
+All tests are written for **pytest ≥7** and **pytest‑asyncio**.  
+The integration suite uses **httpx.AsyncClient** (the async equivalent of FastAPI’s `TestClient`) so the whole stack stays async.
 
 ---
 
-## 2️⃣ `tests/conftest.py` – shared fixtures
+## 2️⃣  Global fixtures – `tests/conftest.py`
 
 ```python
-# filename: tests/conftest.py
+# tests/conftest.py
+import asyncio
 import os
-import shutil
 import tempfile
 from pathlib import Path
-from typing import Generator
+from typing import AsyncGenerator
 
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine, AsyncSession
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
-# ----------------------------------------------------------------------
-# 1️⃣  Environment handling ------------------------------------------------
-# ----------------------------------------------------------------------
-@pytest.fixture(scope="session", autouse=True)
-def clean_env():
-    """
-    Save the original environment, wipe everything that could affect Settings,
-    then restore it after the whole test run.
-    """
-    original = os.environ.copy()
-    # Remove any of the variables that Settings reads – we want a clean slate.
-    for key in list(os.environ):
-        if key.startswith("POSTGRES") or key.startswith("REDIS") or key.startswith("JWT") \
-                or key.startswith("PASSWORD") or key.startswith("CORS"):
-            del os.environ[key]
-    yield
-    os.environ.clear()
-    os.environ.update(original)
+from app.main import create_app  # <-- you must expose a factory
+from app.config.settings import Settings
+from app.models.database import Base  # declarative base
 
-
-# ----------------------------------------------------------------------
-# 2️⃣  Temporary file system (for .env, SQLite file, etc.) -----------------
-# ----------------------------------------------------------------------
+# --------------------------------------------------------------------------- #
+# 1️⃣  Settings override – use a temporary SQLite DB and an in‑memory Redis   #
+# --------------------------------------------------------------------------- #
 @pytest.fixture(scope="session")
-def tmp_path_factory():
-    """
-    Provide a temporary directory that lives for the whole test session.
-    """
-    base = Path(tempfile.mkdtemp())
-    yield base
-    shutil.rmtree(str(base), ignore_errors=True)
+def test_settings() -> Settings:
+    """Create a Settings instance that points to a disposable SQLite DB."""
+    # Create a temporary file for SQLite – it will be removed after the session.
+    tmp_sqlite = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+    sqlite_dsn = f"sqlite+aiosqlite:///{tmp_sqlite.name}"
+    # In‑memory Redis (redis‑asyncio can connect to a real redis server; we mock it)
+    redis_url = "redis://localhost:6379/0"
+
+    # Patch environment variables just for the duration of the test session
+    os.environ["POSTGRES_DSN"] = sqlite_dsn
+    os.environ["REDIS_DSN"] = redis_url
+    os.environ["JWT_PRIVATE_KEY_PATH"] = str(Path(__file__).parent / "fixtures" / "jwt_private.pem")
+    os.environ["JWT_PUBLIC_KEY_PATH"] = str(Path(__file__).parent / "fixtures" / "jwt_public.pem")
+    os.environ["DEBUG"] = "True"
+
+    return Settings(_env_file=None)   # force reading from env only
 
 
-# ----------------------------------------------------------------------
-# 3️⃣  Settings fixture ----------------------------------------------------
-# ----------------------------------------------------------------------
-@pytest.fixture
-def settings(tmp_path_factory):
-    """
-    Load Settings with a *real* .env file that lives in the temporary dir.
-    """
-    env_path = tmp_path_factory / ".env"
-    env_path.write_text(
-        "\n".join(
-            [
-                "POSTGRES_DSN=postgresql+asyncpg://test:pwd@localhost:5432/testdb",
-                "REDIS_URL=redis://localhost:6379/1",
-                "JWT_SECRET_KEY=super-secret-test-key",
-                "PASSWORD_SALT=deadbeefcafebabe",
-                "CORS_ORIGINS=http://localhost,http://testserver",
-            ]
-        )
+# --------------------------------------------------------------------------- #
+# 2️⃣  Async SQLAlchemy engine & session                                        #
+# --------------------------------------------------------------------------- #
+@pytest.fixture(scope="session")
+def async_engine(test_settings: Settings) -> AsyncEngine:
+    engine = create_async_engine(
+        test_settings.POSTGRES_DSN,
+        echo=False,
+        future=True,
     )
-    # Force pydantic to read the file
-    os.environ["Pydantic_SETTINGS__ENV_FILE"] = str(env_path)  # noqa: E402
-    from config.settings import Settings
-
-    return Settings(_env_file=str(env_path))
+    return engine
 
 
-# ----------------------------------------------------------------------
-# 4️⃣  Async DB engine (SQLite in‑memory) ---------------------------------
-# ----------------------------------------------------------------------
-@pytest.fixture(scope="session")
-def async_engine() -> Generator[AsyncEngine, None, None]:
-    """
-    Create a brand‑new async SQLite engine for the whole test session.
-    """
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False, future=True)
-    # Run migrations / create tables here if you use Alembic.
-    # For the demo we just create tables directly.
-    from app.db import models  # type: ignore
+@pytest_asyncio.fixture(scope="function")
+async def async_db(async_engine: AsyncEngine) -> AsyncGenerator[AsyncSession, None]:
+    """Provide a clean DB session for each test function."""
+    async with async_engine.begin() as conn:
+        # Drop all tables and recreate – ensures isolation
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
 
-    async def _create_all():
-        async with engine.begin() as conn:
-            await conn.run_sync(models.Base.metadata.create_all)
-
-    import asyncio
-
-    asyncio.run(_create_all())
-    yield engine
-    # No explicit teardown needed – the in‑memory DB disappears when the engine is closed.
-    asyncio.run(engine.dispose())
-
-
-@pytest.fixture
-def async_session(async_engine) -> Generator[AsyncSession, None, None]:
-    """
-    Provide a fresh AsyncSession for each test function.
-    """
     async_session_factory = sessionmaker(
         async_engine, class_=AsyncSession, expire_on_commit=False
     )
     async with async_session_factory() as session:
         yield session
-        await session.rollback()  # keep DB clean between tests
+    # No explicit close needed – context manager does it
 
 
-# ----------------------------------------------------------------------
-# 5️⃣  FastAPI app ---------------------------------------------------------
-# ----------------------------------------------------------------------
-@pytest.fixture(scope="session")
-def app(settings) -> FastAPI:
-    """
-    Import the real FastAPI app, but inject the test Settings instance.
-    The app must expose a ``set_settings`` helper (or you can monkey‑patch
-    the module variable directly).
-    """
-    from app.main import create_app  # type: ignore
+# --------------------------------------------------------------------------- #
+# 3️⃣  Mocked Redis client (simple in‑memory dict)                              #
+# --------------------------------------------------------------------------- #
+class InMemoryRedis(Redis):
+    """A tiny in‑memory stand‑in for redis‑asyncio used only for tests."""
+    _store: dict
 
-    # The create_app factory should accept a Settings object.
-    fastapi_app = create_app(settings=settings)
-    return fastapi_app
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._store = {}
+
+    async def get(self, key):
+        return self._store.get(key)
+
+    async def set(self, key, value, ex=None, nx=False):
+        if nx and key in self._store:
+            return False
+        self._store[key] = value
+        return True
+
+    async def incr(self, key):
+        self._store[key] = int(self._store.get(key, 0)) + 1
+        return self._store[key]
+
+    async def ttl(self, key):
+        # Not a real TTL – just return a dummy value
+        return 60
+
+    async def delete(self, *keys):
+        for k in keys:
+            self._store.pop(k, None)
+
+    async def close(self):
+        self._store.clear()
 
 
-# ----------------------------------------------------------------------
-# 6️⃣  HTTP clients ---------------------------------------------------------
-# ----------------------------------------------------------------------
-@pytest.fixture
-def client(app: FastAPI) -> Generator[TestClient, None, None]:
-    """
-    Synchronous client – useful for quick endpoint checks.
-    """
-    with TestClient(app) as c:
-        yield c
+@pytest.fixture(scope="function")
+def redis_mock() -> InMemoryRedis:
+    return InMemoryRedis()
 
 
-@pytest_asyncio.fixture
-async def async_client(app: FastAPI) -> AsyncClient:
-    """
-    Async client – needed when you want to test async dependencies
-    (e.g. DB sessions that are async).
-    """
-    async with AsyncClient(app=app, base_url="http://testserver") as ac:
-        yield ac
+# --------------------------------------------------------------------------- #
+# 4️⃣  FastAPI app with overridden dependencies                                 #
+# --------------------------------------------------------------------------- #
+@pytest.fixture(scope="function")
+def app_factory(test_settings: Settings, async_db: AsyncSession, redis_mock: InMemoryRedis):
+    """Create a fresh FastAPI app for each test, injecting the test DB & Redis."""
+    app = create_app(settings=test_settings)
+
+    # Override the DB dependency used in routers (app/api/deps.py)
+    async def get_test_db() -> AsyncGenerator[AsyncSession, None]:
+        yield async_db
+
+    # Override the Redis dependency (if you expose one)
+    async def get_test_redis() -> Redis:
+        return redis_mock
+
+    app.dependency_overrides["app.api.deps.get_db"] = get_test_db
+    app.dependency_overrides["app.api.deps.get_redis"] = get_test_redis
+
+    return app
+
+
+# --------------------------------------------------------------------------- #
+# 5️⃣  Async HTTP client (httpx)                                                #
+# --------------------------------------------------------------------------- #
+@pytest_asyncio.fixture(scope="function")
+async def async_client(app_factory: FastAPI) -> AsyncGenerator[AsyncClient, None]:
+    async with AsyncClient(app=app_factory, base_url="http://testserver") as client:
+        yield client
 ```
+
+> **Why this layout?**  
+> *All unit tests* can import `async_db` or `redis_mock` directly, while *integration tests* use the `async_client` fixture that talks to the whole FastAPI stack.  
+> The `create_app` factory must accept a `Settings` instance (or read from env) – if you currently have a module‑level `app = FastAPI()` you can wrap it in a tiny factory without touching production code.
 
 ---
 
-## 3️⃣ Unit test suite (`tests/unit/`)
+## 3️⃣  Unit‑test modules
 
 ### 3.1 `tests/unit/test_settings.py`
 
 ```python
-# filename: tests/unit/test_settings.py
+# tests/unit/test_settings.py
 import os
-import re
-import secrets
-from typing import List
+import pathlib
 
 import pytest
 from pydantic import ValidationError
 
-from config.settings import Settings
+from app.config.settings import Settings
 
 
-# ----------------------------------------------------------------------
-# Helper – build a minimal env dict for Settings
-# ----------------------------------------------------------------------
-def _env(**overrides):
-    base = {
-        "POSTGRES_DSN": "postgresql+asyncpg://user:pwd@localhost:5432/db",
-        "REDIS_URL": "redis://localhost:6379/0",
-        "JWT_SECRET_KEY": "test-secret",
-        "PASSWORD_SALT": "deadbeef",
-    }
-    base.update(overrides)
-    return base
+def test_settings_loads_successfully(monkeypatch):
+    """All required env vars are present → Settings instance is created."""
+    monkeypatch.setenv("POSTGRES_DSN", "postgresql+asyncpg://user:pass@localhost/db")
+    monkeypatch.setenv("REDIS_DSN", "redis://localhost:6379/0")
+    # Provide dummy key files – they do not need to contain a real key for validation
+    dummy_key = pathlib.Path(__file__).parent / "fixtures" / "dummy.pem"
+    dummy_key.write_text("dummy")
+    monkeypatch.setenv("JWT_PRIVATE_KEY_PATH", str(dummy_key))
+    monkeypatch.setenv("JWT_PUBLIC_KEY_PATH", str(dummy_key))
 
-
-# ----------------------------------------------------------------------
-# 1️⃣  Default values ----------------------------------------------------
-# ----------------------------------------------------------------------
-def test_defaults_when_env_provided(monkeypatch):
-    """All required env vars are present → Settings should load without errors."""
-    for k, v in _env().items():
-        monkeypatch.setenv(k, v)
-
-    s = Settings()
-    assert s.APP_NAME == "FastAPI-Production"
-    assert s.DEBUG is False
-    assert s.VERSION == "0.
+    settings = Settings(_env_file=None)   # ignore .env

@@ -1,17 +1,19 @@
-# ── Core ───────────────────────────────────────────────────────────────────
-# IMPORTANT: CrewAI requires Python >= 3.10, < 3.14
-# This project was tested with Python 3.13.
-# If you have Python 3.14, install 3.13 first:
-#   py install 3.13
-#   py -3.13 -m venv venv
-#   venv\Scripts\activate
-#   pip install -r requirements.txt
+﻿# ─────────────────────────────────────────────────────────────────────────────
+# Multi-Agent Software Development Workflow using CrewAI
+# Requirements — Python >= 3.10, < 3.14  (tested on 3.13)
+# ─────────────────────────────────────────────────────────────────────────────
 
+# ── Core ──────────────────────────────────────────────────────────────────────
 crewai                          # Agent orchestration framework
+crewai-tools                    # Official CrewAI tool library (FileReadTool, WebsiteSearchTool, etc.)
 litellm                         # Required by crewai for Groq/non-OpenAI models
 langchain-groq                  # Groq LangChain integration (used by crewai internally)
 groq                            # Groq Python SDK
 python-dotenv                   # Load .env files
 
-# ── Database ────────────────────────────────────────────────────────────────
+# ── Database ──────────────────────────────────────────────────────────────────
 supabase                        # Supabase Python client for run logging
+
+# ── Optional (for web search tools) ──────────────────────────────────────────
+# SerperDevTool requires SERPER_API_KEY — get one free at https://serper.dev
+# beautifulsoup4 and lxml are installed automatically with crewai-tools

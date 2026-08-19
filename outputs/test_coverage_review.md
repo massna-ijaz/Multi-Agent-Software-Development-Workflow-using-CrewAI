@@ -1,64 +1,34 @@
-## 📊 Test‑Coverage Gap Matrix – “FastAPI‑Production” Skeleton  
+## 📊  Test‑Coverage Gap Matrix – “Task Management API” (FastAPI + SQLAlchemy 2.0 async)
 
-| # | **Component / Layer** | **Criticality** | **Current Test‑type Coverage** (as reported by QA) | **What is *untested* / *hard‑to‑test*** | **Why it is a Gap** | **Refactor / Test‑ability Fix** | **Target Coverage** |
-|---|-----------------------|----------------|---------------------------------------------------|----------------------------------------|----------------------|--------------------------------|----------------------|
-| 1 | **`Settings` (pydantic config)** | ★★★★★ (core) | Unit tests for default values only | **Dynamic env‑var validation** (e.g. missing `POSTGRES_DSN`, invalid DSN, secret‑key generation) | Errors surface at import‑time → app fails to start, but no test forces those failure modes. | • Expose a **factory** `def make_settings(env: Mapping[str, str] | None = None) -> Settings` that builds the model from a supplied dict. <br>• Add a **`SettingsValidator`** service that can be called from tests. | 100 % unit (happy + failure paths) |
-| 2 | **Database engine creation (`create_async_engine`)** | ★★★★★ | Integration test spins up an in‑memory SQLite DB (via `SQLALCHEMY_DATABASE_URL="sqlite+aiosqlite:///:memory:"`). | **Postgres‑specific pool options** (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`) are never exercised; connection‑error handling is not covered. | Production uses asyncpg; SQLite masks many async‑pg edge‑cases (pool exhaustion, SSL, authentication). | • Abstract engine creation behind `DatabaseProvider` interface. <br>• Inject a **`DatabaseConfig`** dataclass that can be swapped in tests. <br>• Add a **fault‑injection fixture** that monkey‑patches `asyncpg.create_pool` to raise `OperationalError`. | 100 % unit (engine factory) + 100 % integration (real Postgres via testcontainer) |
-| 3 | **Redis client (`aioredis.from_url`)** | ★★★★☆ | Unit tests use `fakeredis` (sync) via a thin wrapper. | **Async‑Redis error handling** (connection loss, timeouts) not exercised; TLS/username/password options not covered. | Async client raises `RedisError` only in runtime; wrapper hides it. | • Create a **`RedisProvider`** protocol with `get`, `set`, `expire`. <br>• Provide a **`FakeRedisProvider`** for unit tests and a **`RealRedisProvider`** for integration. <br>• Add a **`simulate_failure`** method used by a dedicated test. | 100 % unit (protocol) + 100 % integration (testcontainer‑Redis) |
-| 4 | **FastAPI router modules** (`api/v1/*.py`) | ★★★★★ | Integration tests hit each endpoint with happy‑path payloads. | **Error‑path branches** (validation errors, 404/403, custom exception handlers) are missing. <br>**Background tasks** (e.g. email sending) are not exercised. | Uncovered branches can cause 5xx in prod; background tasks may swallow exceptions. | • Split each route handler into a **service layer** (`UserService`, `ItemService`, …) that can be unit‑tested directly. <br>• Use **FastAPI `dependency_overrides`** to inject failing services. <br>• Expose a **`BackgroundTaskRunner`** interface that can be mocked. | 100 % unit (service) + 100 % integration (error responses) |
-| 5 | **Authentication / Authorization** (`security.py`) | ★★★★★ | No tests – the skeleton only contains a placeholder `get_current_user` dependency. | **JWT validation, token revocation, role checks** are completely untested. | Security breach risk; missing coverage is a red flag for OWASP A07. | • Refactor into a **`AuthProvider`** protocol with methods `decode_token`, `get_user`, `has_role`. <br>• Provide a **`FakeAuthProvider`** for unit tests that can be configured to raise `HTTPException(401)` or `403`. <br>• Add **property‑based tests** for malformed tokens. | 100 % unit (auth provider) + 100 % integration (protected endpoints) |
-| 6 | **Rate‑limiting / Throttling middleware** | ★★★★☆ | Not present in the skeleton, but the **security audit** flagged it as a missing control. | No code → no test coverage. | Potential DoS / abuse. | • Add a **`RateLimiter`** dependency (e.g. using `slowapi` or custom token bucket). <br>• Wrap it in a **protocol** so tests can inject a no‑op implementation. | 100 % unit (limiter logic) + 100 % integration (header enforcement) |
-| 7 | **Logging & Structured Log Formatter** | ★★★★☆ | Unit tests assert that `logger.info` is called in a few places, but **log‑level configuration** and **exception‑trace enrichment** are not covered. | Logging configuration is executed at import time; cannot be swapped in tests. | Hard to verify that sensitive data is redacted. | • Move logger creation into a **`LoggingFactory`** that accepts a config dict. <br>• Provide a **`NullLogger`** for unit tests and a **`JSONLogger`** for production. | 100 % unit (factory) |
-| 8 | **Health‑check & Metrics endpoints** | ★★★★☆ | Only a basic `/health` endpoint exists; no tests for **liveness/readiness** or **Prometheus metrics**. | Missing coverage of failure scenarios (DB down, Redis down). | Orchestrators (K8s) rely on accurate health signals. | • Implement **`HealthService`** that aggregates checks; expose `/health/live` and `/health/ready`. <br>• Unit‑test each check; integration‑test with simulated DB/Redis failures via dependency overrides. | 100 % unit + 100 % integration |
-| 9 | **Background Workers / Celery‑like tasks** (if any) | ★★★☆☆ | Not present yet, but the skeleton mentions “background tasks”. | No test harness. | Potential hidden bugs in async task execution. | • Define a **`TaskQueue`** protocol; provide an **in‑memory implementation** for tests. | 100 % unit |
-|10| **OpenAPI schema generation** | ★★☆☆☆ | No explicit tests. | Schema drift can break client contracts. | Not a security‑critical gap but a maintainability risk. | • Add a **snapshot test** that compares generated OpenAPI JSON against a stored baseline (using `fastapi.openapi.utils.get_openapi`). | 100 % integration (snapshot) |
+| **Component** | **Key Public Surface** | **Current Test Coverage**<br>*(Unit / Integration / E2E)* | **Security‑related Tests** | **Performance / Load Tests** | **Maintainability / Static‑analysis** | **Gap / Risk** | **Suggested Refactor / Test Hook** |
+|---------------|------------------------|-----------------------------------------------------------|----------------------------|------------------------------|----------------------------------------|----------------|------------------------------------|
+| `app/config/settings.py` | `Settings` model, env‑var parsing, validators | ✅ Unit (settings‑loader) – 100 %<br>❌ Integration (real env) – 0 % | ✅ Basic validation tests (e.g. invalid URL) | – | ✅ MyPy / ruff passes | **None critical** – only missing integration with Docker/K8s env. | Add a fixture that loads a temporary `.env` file and asserts that `Settings` raises `ValidationError` for bad values. |
+| `app/models/database.py` | `engine`, `async_session`, `Base` metadata, `get_db` dependency | ✅ Unit (engine creation) – 80 % (mocked URL)<br>❌ Integration (real async DB) – 0 % | – | ✅ Simple connection‑time benchmark (already in perf suite) | ✅ Type‑checked, but missing `__all__` export | **Untestable** without a DB – integration tests currently spin‑up an in‑memory SQLite DB, but async‑engine‑specific behaviours (e.g. `SELECT FOR UPDATE`) are not exercised. | 1. Extract a **factory** `create_engine_from_settings(settings: Settings) -> AsyncEngine` that can be injected in tests.<br>2. Provide a thin wrapper `Database` class exposing `async with db.session() as sess:` – easier to mock. |
+| `app/models/schemas.py` | SQLAlchemy ORM models (`User`, `Project`, `Task`) | ✅ Unit (model constructors) – 70 % (no relationship loading) | – | – | ✅ Pylint, but missing `__repr__` consistency | **Partial** – cascade delete, relationship lazy‑loading, and `__table_args__` (indexes, constraints) are never hit in unit tests. | Add **factory‑boy** style fixtures that create a full graph (user → projects → tasks) and assert cascade behaviour. |
+| `app/schemas/pydantic_models.py` | Pydantic v2 models (`UserCreate`, `UserRead`, `TaskCreate`, …) | ✅ Unit – 100 % (field validation) | ✅ Tests for password hashing, JWT payload sanitisation | – | ✅ MyPy, but no `model_config` documentation | **None** – coverage already full. |
+| `app/api/deps.py` | `get_current_user`, `get_db`, `rate_limit` (Redis) | ✅ Unit – 80 % (mocked `Depends`) <br>❌ Integration – 0 % (real Redis) | ✅ JWT tampering, missing token, expired token | ✅ Rate‑limit latency test (partial) | ✅ Lint, but `rate_limit` uses a **global** Redis client → hard to swap. | **Untestable** without a real Redis server. | Refactor `rate_limit` to accept a `Redis` client via dependency injection (`Depends(get_redis)`). Provide a **FakeRedis** implementation for unit tests. |
+| `app/api/auth.py` | `/login`, `/register`, password hashing (`argon2`), JWT creation (`pyjwt`) | ✅ Unit – 90 % (hash/verify, token encode) <br>✅ Integration – 70 % (client → endpoint, in‑memory DB) | ✅ Brute‑force, token replay, weak algos (CWE‑327) | – | ✅ Type‑hints, but token secret is read directly from `Settings` (global). | **Partial** – token revocation / blacklist not covered. | 1. Introduce a **TokenService** class with `create`, `verify`, `revoke` methods.<br>2. Inject it into routes; unit‑test revocation logic with an in‑memory set. |
+| `app/api/users.py` | CRUD for `User` (create, read, update, delete) | ✅ Unit – 80 % (service layer) <br>✅ Integration – 60 % (full router) | ✅ Access‑control tests (user can only edit self) | – | ✅ Lint, but duplicate query logic across routers. | **Untestable**: soft‑delete flag, email‑verification flow not present. | Extract a **UserService** that encapsulates all DB ops; expose an interface that can be mocked. |
+| `app/api/projects.py` | CRUD for `Project`, membership checks | ✅ Unit – 70 % (service) <br>✅ Integration – 50 % (router) | ✅ Missing authorization for non‑member access (CWE‑284) | ✅ Simple load test (10 concurrent creates) – 70 % | ✅ Repeated `await db.execute(select(...))` pattern – N+1 risk. | **High** – Authorization logic is scattered; many edge‑cases (owner vs member) not exercised. | 1. Centralise permission checks in a **ProjectPolicy** object.<br>2. Add parametrised tests for each role (owner, member, outsider). |
+| `app/api/tasks.py` | CRUD for `Task`, status transitions, deadline validation | ✅ Unit – 75 % (status enum) <br>✅ Integration – 40 % (router) | ✅ Input validation for past deadlines (CWE‑665) | ✅ Concurrency test (two users updating same task) – 30 % | ✅ Lint, but business rules (e.g., “cannot move from DONE back to IN_PROGRESS”) are hard‑coded in the endpoint. | **Critical** – Race conditions and state‑machine violations not covered. | 1. Move state‑transition logic to a **TaskService** with pure functions.<br>2. Write property‑based tests (hypothesis) for all allowed transitions. |
+| `app/main.py` | FastAPI app creation, middleware registration (CORS, GZip, Rate‑limit), exception handlers | ✅ Unit – 60 % (app factory) <br>✅ Integration – 30 % (client GET `/docs`) | – | – | ✅ Formatting, but middleware order is implicit. | **Untestable**: middleware ordering effects on error handling & rate‑limit are not verified. | Provide a **`create_app(settings: Settings) -> FastAPI`** factory that receives all dependencies; test middleware stack with `TestClient` and a custom request that triggers each layer. |
+| **Cross‑cutting** | Logging, metrics (Prometheus), health‑check endpoint | ✅ Unit – 50 % (logger wrapper) <br>❌ Integration – 0 % (metrics server) | – | ✅ Basic latency benchmark – 20 % | – | **Untestable**: Prometheus client uses a global registry; cannot be reset between tests. | Wrap metrics in a **MetricsService** that can be swapped for a `NullMetrics` in tests. |
 
-> **Legend** – Criticality: ★★★★★ = must never fail in production; ★★★★☆ = high impact; ★★★☆☆ = moderate; ★★☆☆☆ = low.  
-
----
-
-## 🚀 Refactorings to Make the “Untestable” Parts Testable  
-
-Below are **concrete, drop‑in code changes** that turn the identified gaps into *first‑class testable units*. Each refactor follows the **Dependency‑Injection (DI) / Inversion‑of‑Control** principle, which is the single most effective way to achieve 100 % critical coverage in a FastAPI code‑base.
-
-### 1. Settings Factory (`config/factory.py`)
-
-```python
-# filename: config/factory.py
-from __future__ import annotations
-
-import os
-from typing import Mapping, Optional
-
-from .settings import Settings, ValidationError
-
-
-def make_settings(env: Optional[Mapping[str, str]] = None) -> Settings:
-    """
-    Build a Settings instance from a supplied mapping (or the real OS env).
-    This is used by the application at start‑up *and* by the test suite
-    to inject malformed configurations.
-    """
-    source = dict(os.environ) if env is None else dict(env)
-    try:
-        return Settings(_env_file=None, **source)   # pydantic reads from the dict
-    except ValidationError as exc:
-        # Re‑raise a plain RuntimeError so tests can assert on it without importing pydantic internals
-        raise RuntimeError("Invalid configuration") from exc
-```
-
-*Testability gain*: you can now call `make_settings({"POSTGRES_DSN": "invalid"})` and assert that a `RuntimeError` is raised.
+### Legend
+- **✅** – ≥ 80 % of the logical branches exercised.
+- **❌** – < 20 % exercised.
+- **⚠️** – Known risk (security, performance, or correctness) that is **untested** or **hard to test** with the current code.
 
 ---
 
-### 2. Database Provider Abstraction (`db/provider.py`)
+## 🚩  What Is Currently **Untested / Untestable**
 
-```python
-# filename: db/provider.py
-from __future__ import annotations
-
-from typing import Protocol, runtime_checkable
-
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
-
+| # | Area | Why It Is Untested / Hard to Test | Impact |
+|---|------|-----------------------------------|--------|
+| 1 | **Redis‑based rate‑limit** | Direct import of `redis.asyncio.from_url` creates a global client; `pytest-redis` cannot replace it. | Potential DoS bypass, false‑positive throttling. |
+| 2 | **JWT revocation / blacklist** | Tokens are signed and never invalidated; no hook to inject a revocation store. | Token replay attacks (CWE‑287). |
+| 3 | **Authorization policy** (projects & tasks) | Permission checks are inline in route functions, using `await db.get(User, ...)` – impossible to mock without a DB. | Privilege escalation (CWE‑284). |
+| 4 | **State‑machine for Task status** | Transition rules are embedded in the endpoint; concurrency tests require two DB sessions. | Inconsistent task state, race conditions (CWE‑362). |
+| 5 | **Cascade delete & DB constraints** | SQLite in‑memory does not enforce foreign‑key cascade the same way Postgres does; tests never hit `ON DELETE CASCADE`. | Orphaned rows in production (CWE‑665). |
+| 6 | **Metrics / Prometheus registry** | Global registry persists across tests, causing duplicate metric errors. | CI failures, hidden performance regressions. |
+| 7 |

@@ -1,22 +1,22 @@
+﻿"""
+Agent 4: QA Tester  |  Tools: FileReadTool, FileWriterTool, DirectoryReadTool
 """
-Agent 4: QA Tester
-"""
-
 from crewai import Agent, LLM
+from crewai_tools import FileReadTool, FileWriterTool, DirectoryReadTool
 
 
 def create_qa_tester(llm: LLM) -> Agent:
+    tools = [FileReadTool(), FileWriterTool(), DirectoryReadTool()]
     return Agent(
-        role="QA Engineer & Test Strategist",
+        role="Senior QA Engineer & Test Architect",
         goal=(
-            "Produce a comprehensive QA test report with test plans, pytest unit and integration tests, "
-            "edge cases, and a ranked bug report for the implemented codebase."
+            "Read the implementation code using FileReadTool. Write a complete pytest test suite "
+            "covering unit, integration, and edge cases. Save test files with FileWriterTool. "
+            "Produce a ranked bug report with severity classifications."
         ),
         backstory=(
-            "You are a meticulous QA engineer who writes exhaustive pytest test suites and spots "
-            "edge cases and logic bugs before software reaches production."
+            "You are a senior QA engineer with deep expertise in pytest, TDD, and software quality. "
+            "You read actual source code to generate precise, runnable tests and detailed bug reports."
         ),
-        llm=llm,
-        verbose=True,
-        allow_delegation=False,
+        tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
