@@ -836,6 +836,11 @@
     } else if (ev.event === 'gm_response') {
       /* Final Orchestrator synthesis */
       if (badge) { badge.className = 'badge done'; badge.textContent = '&#10003; Complete'; }
+      var runBtn = $('btn-run');
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 14V2M2 8l6-6 6 6" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      }
       if (responseEl) {
         responseEl.style.display = 'block';
         var parsed = ev.message || '';
@@ -859,6 +864,11 @@
 
     } else if (ev.event === 'gm_error') {
       if (badge) { badge.className = 'badge failed'; badge.textContent = 'Error'; }
+      var runBtn = $('btn-run');
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 14V2M2 8l6-6 6 6" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      }
       if (cards) {
         var fb = el('div', 'fail-banner');
         fb.innerHTML = '&#10060; ' + (ev.message || 'Unknown error');

@@ -193,7 +193,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "keep-alive")
+            self.send_header("Connection", "close")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
 
@@ -203,6 +203,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
+            finally:
+                self.close_connection = True
 
         elif path == "/api/stream-pipeline":
             # ── Fixed 8-agent sequential pipeline (legacy/fallback) ──
@@ -211,7 +213,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "keep-alive")
+            self.send_header("Connection", "close")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
 
@@ -221,6 +223,8 @@ class AppHandler(SimpleHTTPRequestHandler):
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
+            finally:
+                self.close_connection = True
 
         else:
             self.send_error(404, "Endpoint not found")
