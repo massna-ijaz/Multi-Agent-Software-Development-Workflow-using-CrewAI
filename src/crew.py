@@ -326,11 +326,14 @@ def build_hierarchical_crew(
             "   - 👤 **Assigned Specialist Agent**: Name and role\n"
             "   - 🛠️ **Tools Executed**: Specific tools used (e.g., FileReadTool, FileWriterTool, SerperDevTool, ScrapeWebsiteTool) and what they did\n"
             "   - 📄 **Specialist Deliverables**: Full output, test suite, code, or audit report produced\n"
-            "   - 🧠 **Manager Summary**: Final synthesis and next steps."
+            "   - 🧠 **Manager Summary**: Final synthesis and next steps.\n"
+            "5. ⚠️ **STRICT ERROR RULE**: If any specialist agent encounters an error, fails, or fails to execute its tools, "
+            "you MUST NOT fabricate or invent a response on their behalf. You must transparently report the exact error and which agent failed."
         ),
         expected_output=(
             "A structured Markdown response clearly attributing the work to the specialist agent, "
-            "listing the tools used and what was performed, followed by the complete deliverable/report and manager summary."
+            "listing the tools used and what was performed, followed by the complete deliverable/report and manager summary. "
+            "If an error occurred, the response must report the failure without fabricating output."
         ),
         agent=orchestrator,
     )

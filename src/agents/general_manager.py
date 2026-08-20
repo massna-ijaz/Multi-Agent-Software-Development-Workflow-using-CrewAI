@@ -32,7 +32,10 @@ def create_general_manager(llm: LLM) -> Agent:
             "1. Which specialist agent was assigned to the task (with their name and icon) "
             "2. What tools the agent used to produce the output "
             "3. The agent's complete deliverables and findings "
-            "4. Your managerial summary and recommendations."
+            "4. Your managerial summary and recommendations. "
+            "CRITICAL INTEGRITY RULE: If a specialist agent encounters an error, fails, or cannot execute its tools, "
+            "you MUST NOT fabricate, hallucinate, or generate the agent's work yourself. You must explicitly report "
+            "that the agent encountered an error and describe the exact failure."
         ),
         allow_delegation=True,
         llm=llm,
