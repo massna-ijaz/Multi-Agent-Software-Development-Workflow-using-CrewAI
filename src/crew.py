@@ -318,13 +318,19 @@ def build_hierarchical_crew(
     task = Task(
         description=(
             f"User request:\n\n{user_message}\n\n"
-            "Analyze this request, delegate to the appropriate specialist agents, "
-            "and return a complete, well-structured response to the user."
+            "Instructions for the Orchestrator:\n"
+            "1. Determine what the user needs.\n"
+            "2. Delegate to the relevant specialist agent(s) (e.g. QA Tester for testing, Developer for coding, Security Reviewer for security audits, etc.).\n"
+            "3. Collect the specialist agent's deliverables and tool outputs.\n"
+            "4. Return a structured Markdown response with:\n"
+            "   - 👤 **Assigned Specialist Agent**: Name and role\n"
+            "   - 🛠️ **Tools Executed**: Specific tools used (e.g., FileReadTool, FileWriterTool, SerperDevTool, ScrapeWebsiteTool) and what they did\n"
+            "   - 📄 **Specialist Deliverables**: Full output, test suite, code, or audit report produced\n"
+            "   - 🧠 **Manager Summary**: Final synthesis and next steps."
         ),
         expected_output=(
-            "A comprehensive, well-formatted Markdown response that directly addresses "
-            "the user's request. Include all relevant technical details, code, diagrams, "
-            "or reports produced by the specialist agents."
+            "A structured Markdown response clearly attributing the work to the specialist agent, "
+            "listing the tools used and what was performed, followed by the complete deliverable/report and manager summary."
         ),
         agent=orchestrator,
     )

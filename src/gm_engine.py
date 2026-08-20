@@ -1,4 +1,4 @@
-﻿"""
+"""
 gm_engine.py — General Manager (Orchestrator) Streaming Engine
 
 Architecture:
@@ -54,6 +54,18 @@ AGENT_META = {
     "General Manager & Software Engineering Orchestrator": ("🧠", "Orchestrator"),
 }
 
+AGENT_TOOLS = {
+    "Requirements Extractor": ["FileReadTool", "DirectoryReadTool", "ScrapeWebsiteTool", "SerperDevTool"],
+    "System Architect": ["FileReadTool", "ScrapeWebsiteTool", "SerperDevTool", "DirectoryReadTool"],
+    "Developer": ["FileReadTool", "FileWriterTool", "DirectoryReadTool", "ScrapeWebsiteTool"],
+    "QA Tester": ["FileReadTool", "FileWriterTool", "DirectoryReadTool"],
+    "Security Reviewer": ["FileReadTool", "ScrapeWebsiteTool", "SerperDevTool"],
+    "Performance Reviewer": ["FileReadTool", "FileWriterTool", "ScrapeWebsiteTool"],
+    "Maintainability Reviewer": ["FileReadTool", "SerperDevTool", "CodeDocsSearchTool"],
+    "Test Coverage Reviewer": ["FileReadTool", "FileWriterTool", "ScrapeWebsiteTool"],
+    "Orchestrator": ["Hierarchical Delegation", "Manager Orchestration"],
+}
+
 def agent_display(role: str):
     """Return (icon, display_name) for a given agent role string."""
     for key, (icon, name) in AGENT_META.items():
@@ -80,17 +92,21 @@ def stream_gm_execution(user_message: str):
         """Fires after every agent thought/action step."""
         try:
             raw = str(step_output)
-            # Try to detect which agent produced this step
             role = ""
+            tool_name = ""
             if hasattr(step_output, "agent") and step_output.agent:
                 role = str(step_output.agent)
             elif hasattr(step_output, "role"):
                 role = str(step_output.role)
+            if hasattr(step_output, "tool"):
+                tool_name = str(step_output.tool)
+
             icon, name = agent_display(role)
             event_q.put_nowait({
                 "event": "agent_working",
                 "agent": name,
                 "icon": icon,
+                "tool": tool_name,
                 "detail": raw[:200],
             })
         except Exception:
@@ -114,10 +130,12 @@ def stream_gm_execution(user_message: str):
             if name not in agents_used and name != "Orchestrator":
                 agents_used.append(name)
 
+            tools = AGENT_TOOLS.get(name, [])
             event_q.put_nowait({
                 "event": "agent_complete",
                 "agent": name,
                 "icon": icon,
+                "tools": tools,
                 "output": output_text,
             })
         except Exception:

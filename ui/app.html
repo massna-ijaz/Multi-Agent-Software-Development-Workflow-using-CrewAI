@@ -787,7 +787,9 @@
       }
 
     } else if (ev.event === 'agent_working') {
-      if (badge) badge.textContent = '&#8635; ' + (ev.agent || 'Agent') + ' working...';
+      var txt = (ev.icon || '🤖') + ' ' + (ev.agent || 'Agent') + ' working...';
+      if (ev.tool) txt = (ev.icon || '🤖') + ' ' + (ev.agent || 'Agent') + ' executing ' + ev.tool + '...';
+      if (badge) badge.textContent = txt;
 
     } else if (ev.event === 'agent_complete') {
       /* Add delegation badge (if not already there) */
@@ -799,13 +801,13 @@
         if (!exists) {
           var pill = el('span', null);
           pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;' +
-            'background:var(--green-soft);border:1px solid rgba(16,185,129,0.25);color:var(--green);' +
-            'padding:3px 9px;border-radius:100px';
-          pill.innerHTML = (ev.icon || '&#9989;') + ' ' + ev.agent;
+            'background:var(--green-soft);border:1px solid rgba(16,185,129,0.3);color:var(--green);' +
+            'padding:3px 10px;border-radius:100px';
+          pill.innerHTML = (ev.icon || '✅') + ' ' + ev.agent + ' ✓';
           agentsBar.appendChild(pill);
         }
       }
-      if (badge) badge.textContent = '&#8635; ' + (ev.agent || 'Agent') + ' done';
+      if (badge) badge.textContent = '✅ ' + (ev.agent || 'Agent') + ' completed task';
 
       /* Show agent output as collapsible card */
       if (cards && ev.output) {
@@ -813,16 +815,28 @@
         var parsed = ev.output;
         try { if (window.marked) parsed = window.marked.parse(ev.output); } catch(e) {}
 
+        var toolsBadges = '';
+        if (ev.tools && ev.tools.length) {
+          toolsBadges = '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px">' +
+            ev.tools.map(function(t) {
+              return '<span style="font-size:10.5px;background:rgba(124,58,237,0.12);border:1px solid rgba(124,58,237,0.25);color:var(--violet-light);padding:2px 7px;border-radius:4px">🔧 ' + t + '</span>';
+            }).join('') +
+          '</div>';
+        }
+
         var card = el('div', 'step-card active-card');
         var hdr = el('div', 'card-header');
         hdr.dataset.body = bodyId;
         hdr.innerHTML =
-          '<div class="card-hl">' +
-            '<span>' + (ev.icon || '&#129302;') + '</span>' +
-            '<span>' + (ev.agent || 'Agent') + '</span>' +
-            '<span class="step-tag" style="color:var(--green)">&#10003; Complete</span>' +
+          '<div style="display:flex;flex-direction:column;gap:3px;flex:1">' +
+            '<div class="card-hl">' +
+              '<span style="font-size:16px">' + (ev.icon || '🤖') + '</span>' +
+              '<span style="font-weight:700;font-size:13px;color:var(--text)">' + (ev.agent || 'Specialist Agent') + '</span>' +
+              '<span class="step-tag" style="color:var(--green);background:var(--green-soft);border:1px solid rgba(16,185,129,0.3)">✓ Response Generated</span>' +
+            '</div>' +
+            toolsBadges +
           '</div>' +
-          '<span style="color:var(--text-dim);font-size:11px">&#9660;</span>';
+          '<span style="color:var(--text-dim);font-size:11px;margin-left:10px">▼ Details</span>';
         var body = el('div', 'card-body'); body.id = bodyId;
         body.innerHTML = parsed;
         card.appendChild(hdr); card.appendChild(body);
