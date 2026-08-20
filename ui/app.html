@@ -218,10 +218,9 @@
   <div class="main">
     <div class="topbar">
       <div class="nav-tabs">
-        <button type="button" class="tab-btn active" data-tab="chat">&#9889; 8-Agent Pipeline</button>
+        <button type="button" class="tab-btn active" data-tab="chat">&#9881; Orchestrator</button>
         <button type="button" class="tab-btn" data-tab="viewer">&#128196; Artifacts</button>
         <button type="button" class="tab-btn" data-tab="arch">&#127959; Architecture</button>
-        <button type="button" class="tab-btn" data-tab="runner">&#9654; Terminal</button>
       </div>
       <div class="topbar-right">
         <div class="status-pill" id="status-pill">
@@ -431,21 +430,6 @@
       </div>
     </div>
 
-    <!-- TERMINAL TAB -->
-    <div id="pane-runner" class="tab-pane">
-      <div class="term-layout">
-        <div>
-          <h2 style="font-size:18px;font-weight:700;margin-bottom:8px">Execute via CrewAI Orchestrator</h2>
-          <p style="color:var(--text-muted);font-size:13px;margin-bottom:14px">Run the CLI crew pipeline with raw terminal output.</p>
-          <textarea id="cli-req-input" style="width:100%;height:280px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);color:#fff;padding:14px;font-family:'JetBrains Mono',monospace;font-size:13px;margin-bottom:14px;outline:none;resize:vertical"></textarea>
-          <button type="button" id="btn-run-cli" class="tab-btn" style="width:100%;justify-content:center;height:46px;font-size:14px;background:var(--violet);color:#fff;border:none">&#128640; Launch Crew CLI</button>
-        </div>
-        <div class="terminal-box">
-          <div style="background:var(--surface);padding:9px 14px;display:flex;justify-content:space-between;border-bottom:1px solid var(--border)">
-            <span style="font-size:12px;font-family:'JetBrains Mono';color:var(--text-muted)">crewai_cli.log</span>
-            <button type="button" id="btn-clear-term" class="tab-btn" style="padding:2px 8px;font-size:11px">Clear</button>
-          </div>
-          <div id="cli-term" style="flex:1;padding:14px;overflow-y:auto;font-family:'JetBrains Mono';font-size:12px;color:var(--text-muted);white-space:pre-wrap;line-height:1.6">System ready. Awaiting workflow launch...</div>
         </div>
       </div>
     </div>
@@ -458,13 +442,13 @@
 (function() {
   'use strict';
 
-  /* ── Config ──────────────────────────────────────────────────── */
+  /* â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   var API = (window.location.protocol === 'file:' || !window.location.host)
     ? 'http://localhost:8000' : '';
   var SB_URL  = '__SUPABASE_URL__';
   var SB_KEY  = '__SUPABASE_ANON_KEY__';
 
-  /* ── State ───────────────────────────────────────────────────── */
+  /* â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   var sb = null, user = null, activeArt = 'features', artCache = {};
 
   var STEPS = [
@@ -478,7 +462,7 @@
     { n:8, id:'test_coverage',   name:'Test Coverage',   icon:'&#127919;', role:'Agent 8: Coverage Architect' },
   ];
 
-  /* ── Supabase ────────────────────────────────────────────────── */
+  /* â”€â”€ Supabase â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function getSB() {
     if (sb) return sb;
     try {
@@ -488,7 +472,7 @@
     return sb;
   }
 
-  /* ── Helpers ─────────────────────────────────────────────────── */
+  /* â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, html) {
     var e = document.createElement(tag);
@@ -501,19 +485,17 @@
     ta.style.height = Math.min(ta.scrollHeight, 180) + 'px';
   }
 
-  /* ── Init ────────────────────────────────────────────────────── */
+  /* â”€â”€ Init â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   window.addEventListener('load', function() {
     bindEvents();
     checkHealth();
     setInterval(checkHealth, 15000);
     initUser();
     loadArtList();
-    loadDefaultReq();
-    setupCLIStream();
     var inp = $('user-input'); if (inp) inp.focus();
   });
 
-  /* ── Event Binding (no inline handlers) ─────────────────────── */
+  /* â”€â”€ Event Binding (no inline handlers) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function bindEvents() {
     /* Tab navigation */
     document.querySelectorAll('.tab-btn[data-tab]').forEach(function(btn) {
@@ -547,11 +529,6 @@
       });
     }
 
-    /* CLI buttons */
-    var cliBtn = $('btn-run-cli');
-    if (cliBtn) cliBtn.addEventListener('click', runCLIWorkflow);
-    var clrBtn = $('btn-clear-term');
-    if (clrBtn) clrBtn.addEventListener('click', function() { $('cli-term').textContent = ''; });
 
     /* Artifacts copy */
     var copyBtn = $('btn-copy-doc');
@@ -573,7 +550,7 @@
     });
   }
 
-  /* ── Tab switching ───────────────────────────────────────────── */
+  /* â”€â”€ Tab switching â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function switchTab(id) {
     document.querySelectorAll('.tab-btn[data-tab]').forEach(function(b) {
       b.classList.toggle('active', b.dataset.tab === id);
@@ -584,11 +561,10 @@
     var pane = $('pane-' + id);
     if (pane) pane.classList.add('active');
     if (id === 'viewer') { loadArtList(); loadArtContent(activeArt || 'features'); }
-    else if (id === 'runner') { loadDefaultReq(); }
     else if (id === 'chat') { var inp = $('user-input'); if (inp) inp.focus(); }
   }
 
-  /* ── New session ─────────────────────────────────────────────── */
+  /* â”€â”€ New session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function newSession() {
     switchTab('chat');
     var inp = $('user-input');
@@ -621,7 +597,7 @@
     startPipeline();
   }
 
-  /* ── Health check ────────────────────────────────────────────── */
+  /* â”€â”€ Health check â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function checkHealth() {
     var pill=$('status-pill'), dot=$('status-dot'), txt=$('status-text');
     fetch(API + '/api/health', {cache:'no-store'}).then(function(r) {
@@ -636,7 +612,7 @@
     });
   }
 
-  /* ── User / Auth ─────────────────────────────────────────────── */
+  /* â”€â”€ User / Auth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   function initUser() {
     try {
       var cached = localStorage.getItem('agentforge_user');
@@ -691,7 +667,7 @@
       }).catch(function() {});
   }
 
-  /* ── Pipeline ────────────────────────────────────────────────── */
+  /* â”€â”€ Orchestrator (GM) Pipeline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   async function startPipeline() {
     var inp = $('user-input'); if (!inp) return;
     var prompt = inp.value.trim(); if (!prompt) { inp.focus(); return; }
@@ -712,28 +688,8 @@
     var bubble = el('div', 'msg-user-bubble'); bubble.textContent = prompt;
     userRow.appendChild(bubble); cb.appendChild(userRow);
 
-    /* Build DAG card */
+    /* Orchestrator response container */
     var fid = 'f' + Date.now();
-
-    function makePillHTML(n) {
-      var s = STEPS[n - 1];
-      var pid = fid + '-pill-' + n;
-      var cid = fid + '-card-' + s.id;
-      var bid = fid + '-body-' + s.id;
-      return '<div class="step-pill" id="' + pid + '" data-card="' + cid + '" data-body="' + bid + '">' +
-        '<span class="pill-icon">' + s.icon + '</span>' +
-        '<div class="pill-info"><div class="pill-num">Step ' + n + '</div><div class="pill-name">' + s.name + '</div></div>' +
-        '<span class="pill-status" id="' + fid + '-si-' + n + '">&#9203;</span></div>';
-    }
-
-    var row1 = [1,2,3,4].map(makePillHTML).join('');
-    var row3 = [5,6,7].map(makePillHTML).join('');
-    var s8 = STEPS[7];
-    var row8 = '<div class="step-pill" id="' + fid + '-pill-8" data-card="' + fid + '-card-' + s8.id + '" data-body="' + fid + '-body-' + s8.id + '">' +
-      '<span class="pill-icon">' + s8.icon + '</span>' +
-      '<div class="pill-info"><div class="pill-num">Step 8 &rarr; Final</div><div class="pill-name">' + s8.name + '</div></div>' +
-      '<span class="pill-status" id="' + fid + '-si-8">&#9203;</span></div>';
-
     var asstRow = el('div', 'msg-assistant'); asstRow.id = fid;
     asstRow.innerHTML =
       '<div class="asst-avatar"><svg width="16" height="16" viewBox="0 0 36 36" fill="none">' +
@@ -741,18 +697,12 @@
       '<circle cx="18" cy="18" r="5" fill="#fff"/></svg></div>' +
       '<div class="asst-body"><div class="pipeline-card">' +
         '<div class="pipeline-card-head">' +
-          '<div class="pipeline-card-title">&#9889; 8-Agent Pipeline</div>' +
-          '<span class="badge running" id="' + fid + '-badge">&#8635; Launching...</span>' +
+          '<div class="pipeline-card-title">&#9881; Orchestrator</div>' +
+          '<span class="badge running" id="' + fid + '-badge">&#8635; Thinking...</span>' +
         '</div>' +
-        '<div class="dag-wrap">' +
-          '<div class="dag-label">Phase 1 &mdash; Sequential</div>' +
-          '<div class="dag-row-4">' + row1 + '</div>' +
-          '<div class="dag-label" style="margin-top:8px">Phase 2 &mdash; Parallel Review</div>' +
-          '<div class="dag-row-3">' + row3 + '</div>' +
-          '<div class="dag-label" style="margin-top:8px">Phase 3 &mdash; Final</div>' +
-          '<div class="dag-row-1">' + row8 + '</div>' +
-        '</div>' +
+        '<div id="' + fid + '-agents" style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 4px"></div>' +
         '<div class="step-cards-wrap" id="' + fid + '-cards"></div>' +
+        '<div id="' + fid + '-response" style="display:none;padding:14px;border-top:1px solid var(--border)"></div>' +
       '</div></div>';
     cb.appendChild(asstRow);
     cb.scrollTop = cb.scrollHeight;
@@ -769,12 +719,12 @@
       }).catch(function() {});
     }
 
-    /* Stream SSE */
+    /* Stream SSE from /api/stream-gm */
     try {
-      var resp = await fetch(API + '/api/stream-pipeline', {
+      var resp = await fetch(API + '/api/stream-gm', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({prompt: prompt})
+        body: JSON.stringify({message: prompt})
       });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
 
@@ -791,7 +741,7 @@
           part.split('\n').forEach(function(line) {
             if (line.indexOf('data:') === 0) {
               try {
-                onSSE(fid, JSON.parse(line.slice(5).trim()), sessionId, cb);
+                onGMEvent(fid, JSON.parse(line.slice(5).trim()), sessionId, cb);
               } catch(pe) {}
             }
           });
@@ -803,7 +753,7 @@
       var cards = $(fid + '-cards');
       if (cards) {
         var fb = el('div', 'fail-banner');
-        fb.textContent = 'Could not connect: ' + err.message + '. Make sure server.py is running on port 8000.';
+        fb.textContent = 'Could not connect: ' + err.message + '. Make sure server.py is running.';
         cards.appendChild(fb);
       }
     } finally {
@@ -815,99 +765,114 @@
     }
   }
 
-  function onSSE(fid, ev, sessionId, cb) {
+  /* â”€â”€ GM SSE Event Handler â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  function onGMEvent(fid, ev, sessionId, cb) {
     var badge = $(fid + '-badge');
-    if (ev.event === 'step_start') {
-      var pill = $(fid + '-pill-' + ev.step);
-      if (pill) pill.classList.add('running');
-      var si = $(fid + '-si-' + ev.step);
-      if (si) si.innerHTML = '&#128260;';
-      if (badge) badge.textContent = 'Step ' + ev.step + '/8: ' + ev.name + '...';
+    var agentsBar = $(fid + '-agents');
+    var cards = $(fid + '-cards');
+    var responseEl = $(fid + '-response');
 
-    } else if (ev.event === 'step_complete') {
-      var pill = $(fid + '-pill-' + ev.step);
-      if (pill) { pill.classList.remove('running'); pill.classList.add('done'); }
-      var si = $(fid + '-si-' + ev.step);
-      if (si) si.innerHTML = '&#9989;';
+    if (ev.event === 'gm_thinking') {
+      if (badge) { badge.className = 'badge running'; badge.textContent = '&#8635; ' + (ev.message || 'Thinking...'); }
 
-      var sm = STEPS.find(function(s) { return s.n === ev.step; }) ||
-               {icon:'&#128196;', name:ev.name, role:'Agent ' + ev.step};
-      var cards = $(fid + '-cards');
-      if (cards) {
-        var bodyId = fid + '-body-' + ev.id;
-        var cardId = fid + '-card-' + ev.id;
+    } else if (ev.event === 'agent_delegated') {
+      /* Show a delegation badge for which agent was chosen */
+      if (agentsBar) {
+        var pill = el('span', null);
+        pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;' +
+          'background:var(--violet-soft);border:1px solid var(--border-v);color:var(--violet-light);' +
+          'padding:3px 9px;border-radius:100px';
+        pill.innerHTML = (ev.icon || '&#129302;') + ' ' + (ev.agent || 'Agent');
+        agentsBar.appendChild(pill);
+      }
+
+    } else if (ev.event === 'agent_working') {
+      if (badge) badge.textContent = '&#8635; ' + (ev.agent || 'Agent') + ' working...';
+
+    } else if (ev.event === 'agent_complete') {
+      /* Add delegation badge (if not already there) */
+      if (agentsBar && ev.agent) {
+        var exists = false;
+        agentsBar.querySelectorAll('span').forEach(function(s) {
+          if (s.textContent.trim().includes(ev.agent)) exists = true;
+        });
+        if (!exists) {
+          var pill = el('span', null);
+          pill.style.cssText = 'display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;' +
+            'background:var(--green-soft);border:1px solid rgba(16,185,129,0.25);color:var(--green);' +
+            'padding:3px 9px;border-radius:100px';
+          pill.innerHTML = (ev.icon || '&#9989;') + ' ' + ev.agent;
+          agentsBar.appendChild(pill);
+        }
+      }
+      if (badge) badge.textContent = '&#8635; ' + (ev.agent || 'Agent') + ' done';
+
+      /* Show agent output as collapsible card */
+      if (cards && ev.output) {
+        var bodyId = fid + '-body-' + ev.agent.replace(/\s+/g, '-');
         var parsed = ev.output;
         try { if (window.marked) parsed = window.marked.parse(ev.output); } catch(e) {}
 
         var card = el('div', 'step-card active-card');
-        card.id = cardId;
-
         var hdr = el('div', 'card-header');
         hdr.dataset.body = bodyId;
         hdr.innerHTML =
-          '<div class="card-hl"><span>' + sm.icon + '</span><span>Step ' + ev.step + ': ' + sm.name + '</span>' +
-          '<span class="step-tag">' + sm.role + '</span></div>' +
-          '<span style="color:var(--green);font-size:12px;font-weight:600">&#10003; Done</span>';
-
-        var body = el('div', 'card-body');
-        body.id = bodyId;
+          '<div class="card-hl">' +
+            '<span>' + (ev.icon || '&#129302;') + '</span>' +
+            '<span>' + (ev.agent || 'Agent') + '</span>' +
+            '<span class="step-tag" style="color:var(--green)">&#10003; Complete</span>' +
+          '</div>' +
+          '<span style="color:var(--text-dim);font-size:11px">&#9660;</span>';
+        var body = el('div', 'card-body'); body.id = bodyId;
         body.innerHTML = parsed;
-
-        card.appendChild(hdr);
-        card.appendChild(body);
+        card.appendChild(hdr); card.appendChild(body);
         cards.appendChild(card);
-
         try {
           if (window.hljs) card.querySelectorAll('pre code').forEach(function(e) { window.hljs.highlightElement(e); });
         } catch(e) {}
+        cb.scrollTop = cb.scrollHeight;
+      }
+
+    } else if (ev.event === 'gm_response') {
+      /* Final Orchestrator synthesis */
+      if (badge) { badge.className = 'badge done'; badge.textContent = '&#10003; Complete'; }
+      if (responseEl) {
+        responseEl.style.display = 'block';
+        var parsed = ev.message || '';
+        try { if (window.marked) parsed = window.marked.parse(ev.message); } catch(e) {}
+        responseEl.innerHTML =
+          '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;' +
+          'color:var(--text-dim);margin-bottom:10px">&#9881; Orchestrator Response</div>' +
+          parsed;
+        try {
+          if (window.hljs) responseEl.querySelectorAll('pre code').forEach(function(e) { window.hljs.highlightElement(e); });
+        } catch(e) {}
+      }
+      loadArtList();
+      var c2 = getSB();
+      if (c2 && sessionId) {
+        c2.from('sessions').update({
+          status: 'completed', completed_at: new Date().toISOString()
+        }).eq('id', sessionId).then(function() { loadSessionHistory(); }).catch(function() {});
       }
       cb.scrollTop = cb.scrollHeight;
 
-    } else if (ev.event === 'step_error') {
-      var pill = $(fid + '-pill-' + ev.step);
-      if (pill) { pill.classList.remove('running'); pill.classList.add('error'); }
-      var si = $(fid + '-si-' + ev.step);
-      if (si) si.innerHTML = '&#10060;';
-      var sm = STEPS.find(function(s) { return s.n === ev.step; }) || {icon:'&#9888;', name:ev.name, role:''};
-      var cards = $(fid + '-cards');
-      if (cards) {
-        var card = el('div', 'step-card error-card');
-        var hdr = el('div', 'card-header');
-        hdr.innerHTML = '<div class="card-hl"><span>' + sm.icon + '</span><span>Step ' + ev.step + ': ' + sm.name + '</span><span class="step-tag error">FAILED</span></div>';
-        var body = el('div', 'card-body');
-        var p = el('p', null, '&#9888; ' + ev.error);
-        p.style.color = 'var(--red)';
-        body.appendChild(p);
-        card.appendChild(hdr); card.appendChild(body);
-        cards.appendChild(card);
-      }
-      cb.scrollTop = cb.scrollHeight;
-
-    } else if (ev.event === 'pipeline_failed') {
-      if (badge) { badge.className = 'badge failed'; badge.textContent = 'Failed at Step ' + ev.failed_at_step; }
-      var cards = $(fid + '-cards');
+    } else if (ev.event === 'gm_error') {
+      if (badge) { badge.className = 'badge failed'; badge.textContent = 'Error'; }
       if (cards) {
         var fb = el('div', 'fail-banner');
-        fb.innerHTML = '&#10060; Pipeline stopped at <strong>' + ev.failed_agent + '</strong> (Step ' + ev.failed_at_step + '): ' + ev.error;
+        fb.innerHTML = '&#10060; ' + (ev.message || 'Unknown error');
         cards.appendChild(fb);
       }
-      var c = getSB();
-      if (c && sessionId) c.from('sessions').update({status:'failed',completed_at:new Date().toISOString()}).eq('id',sessionId).then(function(){}).catch(function(){});
-
-    } else if (ev.event === 'pipeline_complete') {
-      if (badge) { badge.className = 'badge done'; badge.textContent = 'Done in ' + ev.elapsed_seconds + 's'; }
-      loadArtList();
-      var c = getSB();
-      if (c && sessionId) {
-        c.from('sessions').update({
-          status:'completed', elapsed_seconds:ev.elapsed_seconds,
-          completed_at:new Date().toISOString()
-        }).eq('id',sessionId).then(function() { loadSessionHistory(); }).catch(function() {});
-      }
+      cb.scrollTop = cb.scrollHeight;
     }
   }
 
-  /* ── Artifacts ───────────────────────────────────────────────── */
+
+
+  /* â”€â”€ Artifacts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+
+
   function loadArtList() {
     fetch(API + '/api/outputs').then(function(r) { return r.json(); }).then(function(data) {
       var list = $('artifact-list'); if (!list) return;
@@ -958,29 +923,10 @@
     }
   }
 
-  /* ── Terminal ────────────────────────────────────────────────── */
-  function loadDefaultReq() {
-    fetch(API + '/api/requirements').then(function(r) { return r.json(); }).then(function(data) {
-      var inp = $('cli-req-input'); if (inp && data.content) inp.value = data.content;
-    }).catch(function() {});
-  }
-
-  function setupCLIStream() {
-    try {
-      var sse = new EventSource(API + '/api/stream-logs');
-      sse.onmessage = function(e) {
-        var d = JSON.parse(e.data);
-        var t = $('cli-term');
-        if (t && d.log) { t.textContent += '\n' + d.log; t.scrollTop = t.scrollHeight; }
+  /* â”€â”€ Terminal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
       };
     } catch(e) {}
   }
-
-  function runCLIWorkflow() {
-    var btn = $('btn-run-cli'), inp = $('cli-req-input');
-    var req = inp ? inp.value : '';
-    var term = $('cli-term');
-    if (term) { term.textContent += '\n\n---\nLaunching CrewAI Workflow...\n'; term.scrollTop = term.scrollHeight; }
     if (btn) { btn.disabled = true; btn.textContent = 'Running...'; }
     fetch(API + '/api/run', {
       method: 'POST',

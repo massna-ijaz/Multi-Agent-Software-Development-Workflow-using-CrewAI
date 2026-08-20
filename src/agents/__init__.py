@@ -1,4 +1,4 @@
-# src/agents/__init__.py
+﻿# src/agents/__init__.py
 from .feature_extractor import create_feature_extractor
 from .architect import create_architect
 from .developer import create_developer
@@ -18,3 +18,5 @@ __all__ = [
     "create_maintainability_reviewer",
     "create_test_coverage_reviewer",
 ]
+from src.agents.general_manager import create_general_manager
+

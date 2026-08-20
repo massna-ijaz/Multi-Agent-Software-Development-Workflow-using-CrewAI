@@ -1,20 +1,19 @@
 """
 Crew Assembly & Orchestration
 
-Assembles all 8 agents and 8 tasks into a CrewAI Crew and defines the execution pipeline:
-  Sequential:  Agent1 → Agent2 → Agent3 → Agent4
-  Parallel Reviews: Agent5 + Agent6 + Agent7 + Agent8 (all review Agent3's output)
-
-Supports automatic multi-key distribution across agents to maximize throughput
-and stay within Groq free-tier rate limits.
+Two execution modes:
+  1. Hierarchical (GM mode): Orchestrator agent routes tasks dynamically
+     based on user intent — delegates to the right specialist(s).
+  2. Sequential (Pipeline mode): Fixed 8-agent waterfall for full builds.
 """
 
 import os
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable, Optional
 
-from crewai import Crew, Process, LLM
+from crewai import Crew, Process, LLM, Task
 from supabase import create_client, Client
 
 from src.agents import (
@@ -27,6 +26,7 @@ from src.agents import (
     create_maintainability_reviewer,
     create_test_coverage_reviewer,
 )
+from src.agents.general_manager import create_general_manager
 from src.tasks.task_definitions import TaskFactory
 
 
@@ -264,3 +264,88 @@ def run_crew(requirements: str) -> dict:
             error=str(e),
         )
         raise
+
+
+# ─── Hierarchical Crew (GM / Orchestrator Mode) ───────────────────────────────
+
+def build_hierarchical_crew(
+    user_message: str,
+    step_callback: Optional[Callable] = None,
+    task_callback: Optional[Callable] = None,
+) -> tuple:
+    """
+    Build a hierarchical crew where the General Manager (Orchestrator) agent
+    acts as manager_agent. It reads the user message, decides which specialist
+    agents to delegate to, and synthesizes the final response.
+
+    Args:
+        user_message: Raw message from the user (any format/intent)
+        step_callback: Optional callable fired after each agent thought step
+        task_callback: Optional callable fired when an agent completes a task
+
+    Returns:
+        (crew, task) tuple ready for crew.kickoff()
+    """
+    Path("outputs").mkdir(exist_ok=True)
+
+    # ── Create LLM pool distributed across all keys ──
+    llm_pool = create_llm_pool()
+    num_keys = len(llm_pool)
+
+    def get_llm(index: int) -> LLM:
+        return llm_pool[index % num_keys]
+
+    # ── Orchestrator uses the first/primary key ──
+    orchestrator_llm = get_llm(0)
+
+    # ── Specialist workers — each gets a different key for parallel calls ──
+    print("\n🧠 Initializing Orchestrator + 8 Specialist Agents...")
+    agent_fe  = create_feature_extractor(get_llm(1))
+    agent_arc = create_architect(get_llm(2))
+    agent_dev = create_developer(get_llm(3))
+    agent_qa  = create_qa_tester(get_llm(4))
+    agent_sec = create_security_reviewer(get_llm(0))
+    agent_per = create_performance_reviewer(get_llm(1))
+    agent_mai = create_maintainability_reviewer(get_llm(2))
+    agent_cov = create_test_coverage_reviewer(get_llm(3))
+    print("✅ All 8 specialist agents ready.")
+
+    # ── General Manager Agent ──
+    orchestrator = create_general_manager(orchestrator_llm)
+    print("✅ Orchestrator (General Manager) ready.")
+
+    # ── The ONE task given to the crew — GM decides how to handle it ──
+    task = Task(
+        description=(
+            f"User request:\n\n{user_message}\n\n"
+            "Analyze this request, delegate to the appropriate specialist agents, "
+            "and return a complete, well-structured response to the user."
+        ),
+        expected_output=(
+            "A comprehensive, well-formatted Markdown response that directly addresses "
+            "the user's request. Include all relevant technical details, code, diagrams, "
+            "or reports produced by the specialist agents."
+        ),
+        agent=orchestrator,
+    )
+
+    # ── Build hierarchical crew ──
+    crew_kwargs = dict(
+        agents=[
+            agent_fe, agent_arc, agent_dev, agent_qa,
+            agent_sec, agent_per, agent_mai, agent_cov,
+        ],
+        tasks=[task],
+        process=Process.hierarchical,
+        manager_agent=orchestrator,
+        verbose=True,
+        memory=False,
+    )
+    if step_callback:
+        crew_kwargs["step_callback"] = step_callback
+    if task_callback:
+        crew_kwargs["task_callback"] = task_callback
+
+    crew = Crew(**crew_kwargs)
+    print(f"✅ Hierarchical crew assembled (1 Orchestrator + 8 specialists).")
+    return crew, task

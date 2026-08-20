@@ -2,17 +2,17 @@
 server.py — AgentForge Multi-Agent AI Web App Server
 
 Routes:
-  GET  /              → landing.html
-  GET  /login         → login.html  (Supabase OAuth URL injected)
-  GET  /app           → app.html    (Supabase config injected)
-  GET  /api/outputs   → list all 8 agent output files
-  GET  /api/output/<id>  → get single output content
-  GET  /api/requirements → get current requirements.md
-  GET  /api/agents    → get agent metadata
-  GET  /api/stream-logs  → SSE stream of CLI logs
-  POST /api/chat      → direct AI chat endpoint
-  POST /api/stream-pipeline → SSE streaming 8-agent pipeline
-  POST /api/run       → launch CLI crew pipeline
+  GET  /              → app.html (Supabase config injected)
+  GET  /app           → app.html
+  GET  /login         → login.html
+  GET  /landing       → landing.html
+  GET  /api/health        → server + agent status
+  GET  /api/outputs       → list all 8 agent output files
+  GET  /api/output/<id>   → get single output content
+  GET  /api/agents        → agent metadata
+  POST /api/stream-gm     → SSE: Orchestrator (GM) hierarchical pipeline  ← NEW
+  POST /api/stream-pipeline → SSE: fixed 8-agent sequential pipeline
+  POST /api/chat          → direct single-agent AI chat
 """
 
 import os
@@ -29,7 +29,6 @@ import json
 import time
 import queue
 import threading
-import subprocess
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
@@ -39,21 +38,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.pipeline_engine import stream_pipeline_execution
+from src.gm_engine import stream_gm_execution
 
 PORT = 8000
 BASE_DIR = Path(__file__).parent.resolve()
 OUTPUTS_DIR = BASE_DIR / "outputs"
-INPUTS_DIR  = BASE_DIR / "inputs"
 UI_DIR      = BASE_DIR / "ui"
 
 # Supabase config (injected into HTML pages)
-SUPABASE_URL     = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
+SUPABASE_URL      = os.getenv("SUPABASE_URL", os.getenv("NEXT_PUBLIC_SUPABASE_URL", ""))
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_KEY", os.getenv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", ""))
-
-# Global log queue for SSE
-log_queues: list[queue.Queue] = []
-is_running_workflow = False
-current_process = None
 
 
 # ─── Groq Key Pool ─────────────────────────────────────────────────────────────
@@ -165,19 +159,12 @@ class AppHandler(SimpleHTTPRequestHandler):
             file_id = path.replace("/api/output/", "")
             self.send_json(self.get_single_output(file_id))
 
-        elif path == "/api/requirements":
-            req_path = INPUTS_DIR / "requirements.md"
-            content = req_path.read_text(encoding="utf-8") if req_path.exists() else ""
-            self.send_json({"content": content})
-
         elif path == "/api/agents":
             self.send_json(self.get_agents())
 
-        elif path == "/api/stream-logs":
-            self.stream_logs()
-
         else:
             super().do_GET()
+
 
     def do_POST(self):
         parsed = urlparse(self.path)
@@ -196,7 +183,29 @@ class AppHandler(SimpleHTTPRequestHandler):
             reply = self.handle_ai_chat(agent_id, messages)
             self.send_json({"reply": reply})
 
+        elif path == "/api/stream-gm":
+            # ── Orchestrator (GM) hierarchical pipeline — main entry point ──
+            user_message = data.get("message", data.get("prompt", "")).strip()
+            if not user_message:
+                self.send_error(400, "message field required")
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+
+            try:
+                for chunk in stream_gm_execution(user_message):
+                    self.wfile.write(chunk.encode("utf-8"))
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+
         elif path == "/api/stream-pipeline":
+            # ── Fixed 8-agent sequential pipeline (legacy/fallback) ──
             user_prompt = data.get("prompt", "")
 
             self.send_response(200)
@@ -213,13 +222,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
 
-        elif path == "/api/run":
-            req = data.get("requirements", "")
-            success, msg = start_workflow_run(req)
-            self.send_json({"success": success, "message": msg})
-
         else:
             self.send_error(404, "Endpoint not found")
+
 
     def do_OPTIONS(self):
         self.send_response(200)
