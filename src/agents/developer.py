@@ -1,12 +1,12 @@
 ﻿"""
-Agent 3: Developer Agent  |  Tools: FileReadTool, FileWriterTool, DirectoryReadTool, WebsiteSearchTool
+Agent 3: Developer Agent  |  Tools: FileReadTool, FileWriterTool, DirectoryReadTool, ScrapeWebsiteTool
 """
 from crewai import Agent, LLM
-from crewai_tools import FileReadTool, FileWriterTool, DirectoryReadTool, WebsiteSearchTool
+from crewai_tools import FileReadTool, FileWriterTool, DirectoryReadTool, ScrapeWebsiteTool
 
 
 def create_developer(llm: LLM) -> Agent:
-    tools = [FileReadTool(), FileWriterTool(), DirectoryReadTool(), WebsiteSearchTool()]
+    tools = [FileReadTool(), FileWriterTool(), DirectoryReadTool(), ScrapeWebsiteTool()]
     return Agent(
         role="Senior Full-Stack Developer",
         goal=(
@@ -21,3 +21,4 @@ def create_developer(llm: LLM) -> Agent:
         ),
         tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
+

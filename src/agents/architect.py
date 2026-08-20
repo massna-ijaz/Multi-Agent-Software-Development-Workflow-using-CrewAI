@@ -1,13 +1,13 @@
 ﻿"""
-Agent 2: System Architect  |  Tools: FileReadTool, WebsiteSearchTool, SerperDevTool, DirectoryReadTool
+Agent 2: System Architect  |  Tools: FileReadTool, ScrapeWebsiteTool, SerperDevTool, DirectoryReadTool
 """
 from crewai import Agent, LLM
-from crewai_tools import FileReadTool, DirectoryReadTool, WebsiteSearchTool
+from crewai_tools import FileReadTool, DirectoryReadTool, ScrapeWebsiteTool
 from src.tools.tool_factory import get_serper_tool
 
 
 def create_architect(llm: LLM) -> Agent:
-    tools = [FileReadTool(), WebsiteSearchTool(), DirectoryReadTool()]
+    tools = [FileReadTool(), ScrapeWebsiteTool(), DirectoryReadTool()]
     serper = get_serper_tool()
     if serper:
         tools.append(serper)
@@ -23,3 +23,4 @@ def create_architect(llm: LLM) -> Agent:
         ),
         tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
+

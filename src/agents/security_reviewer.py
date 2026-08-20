@@ -1,13 +1,13 @@
 ﻿"""
-Agent 5: Security Reviewer  |  Tools: FileReadTool, WebsiteSearchTool, SerperDevTool, ScrapeWebsiteTool
+Agent 5: Security Reviewer  |  Tools: FileReadTool, ScrapeWebsiteTool, SerperDevTool, ScrapeWebsiteTool
 """
 from crewai import Agent, LLM
-from crewai_tools import FileReadTool, WebsiteSearchTool, ScrapeWebsiteTool
+from crewai_tools import FileReadTool, ScrapeWebsiteTool, ScrapeWebsiteTool
 from src.tools.tool_factory import get_serper_tool
 
 
 def create_security_reviewer(llm: LLM) -> Agent:
-    tools = [FileReadTool(), WebsiteSearchTool(), ScrapeWebsiteTool()]
+    tools = [FileReadTool(), ScrapeWebsiteTool(), ScrapeWebsiteTool()]
     serper = get_serper_tool()
     if serper:
         tools.append(serper)
@@ -24,3 +24,4 @@ def create_security_reviewer(llm: LLM) -> Agent:
         ),
         tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
+

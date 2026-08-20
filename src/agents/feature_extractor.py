@@ -1,13 +1,13 @@
 ﻿"""
-Agent 1: Feature Extractor  |  Tools: FileReadTool, DirectoryReadTool, WebsiteSearchTool, SerperDevTool
+Agent 1: Feature Extractor  |  Tools: FileReadTool, DirectoryReadTool, ScrapeWebsiteTool, SerperDevTool
 """
 from crewai import Agent, LLM
-from crewai_tools import FileReadTool, DirectoryReadTool, WebsiteSearchTool
+from crewai_tools import FileReadTool, DirectoryReadTool, ScrapeWebsiteTool
 from src.tools.tool_factory import get_serper_tool
 
 
 def create_feature_extractor(llm: LLM) -> Agent:
-    tools = [FileReadTool(), DirectoryReadTool(), WebsiteSearchTool()]
+    tools = [FileReadTool(), DirectoryReadTool(), ScrapeWebsiteTool()]
     serper = get_serper_tool()
     if serper:
         tools.append(serper)
@@ -25,3 +25,4 @@ def create_feature_extractor(llm: LLM) -> Agent:
         ),
         tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
+

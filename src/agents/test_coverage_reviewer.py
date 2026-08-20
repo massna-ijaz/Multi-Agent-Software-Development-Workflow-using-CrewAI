@@ -1,12 +1,12 @@
 ﻿"""
-Agent 8: Test Coverage Reviewer  |  Tools: FileReadTool, FileWriterTool, WebsiteSearchTool
+Agent 8: Test Coverage Reviewer  |  Tools: FileReadTool, FileWriterTool, ScrapeWebsiteTool
 """
 from crewai import Agent, LLM
-from crewai_tools import FileReadTool, FileWriterTool, WebsiteSearchTool
+from crewai_tools import FileReadTool, FileWriterTool, ScrapeWebsiteTool
 
 
 def create_test_coverage_reviewer(llm: LLM) -> Agent:
-    tools = [FileReadTool(), FileWriterTool(), WebsiteSearchTool()]
+    tools = [FileReadTool(), FileWriterTool(), ScrapeWebsiteTool()]
     return Agent(
         role="Test Coverage Architect & Final Report Author",
         goal=(
@@ -21,3 +21,4 @@ def create_test_coverage_reviewer(llm: LLM) -> Agent:
         ),
         tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
+

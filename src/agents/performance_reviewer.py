@@ -1,12 +1,12 @@
 ﻿"""
-Agent 6: Performance Reviewer  |  Tools: FileReadTool, FileWriterTool, WebsiteSearchTool
+Agent 6: Performance Reviewer  |  Tools: FileReadTool, FileWriterTool, ScrapeWebsiteTool
 """
 from crewai import Agent, LLM
-from crewai_tools import FileReadTool, FileWriterTool, WebsiteSearchTool
+from crewai_tools import FileReadTool, FileWriterTool, ScrapeWebsiteTool
 
 
 def create_performance_reviewer(llm: LLM) -> Agent:
-    tools = [FileReadTool(), FileWriterTool(), WebsiteSearchTool()]
+    tools = [FileReadTool(), FileWriterTool(), ScrapeWebsiteTool()]
     return Agent(
         role="Performance Engineer & Optimization Specialist",
         goal=(
@@ -20,3 +20,4 @@ def create_performance_reviewer(llm: LLM) -> Agent:
         ),
         tools=tools, llm=llm, verbose=True, allow_delegation=False,
     )
+
