@@ -496,7 +496,7 @@
     </div>
 
     <!-- ── DIRECT GUEST ACCESS BUTTON (NEVER GETS BLOCKED) ── -->
-    <a href="/app" class="btn-guest" id="btn-guest">
+    <a href="/app" class="btn-guest" id="btn-guest" onclick="localStorage.setItem('agentforge_guest', 'true');">
       <span>⚡</span>
       <span>Enter Studio Directly (Guest Access)</span>
       <span>→</span>
@@ -535,7 +535,7 @@
         // Check for session
         const { data } = await client.auth.getSession();
         if (data && data.session && data.session.user) {
-          window.location.href = '/app';
+          window.location.replace('/app');
         }
       } catch (e) {
         console.warn('Session check error:', e);
@@ -655,7 +655,7 @@
         } else {
           showMsg('signin-msg', '✓ Signed in successfully! Redirecting...', 'success');
           setTimeout(() => {
-            window.location.href = '/app';
+            window.location.replace('/app');
           }, 400);
         }
       } catch (err) {
@@ -705,7 +705,7 @@
         } else {
           showMsg('signup-msg', '✓ Account created! Redirecting to studio...', 'success');
           setTimeout(() => {
-            window.location.href = '/app';
+            window.location.replace('/app');
           }, 400);
         }
       } catch (err) {
