@@ -1,0 +1,2 @@
+# The pages are one-file HTML apps; count the project by its Python code
+ui/*.html linguist-detectable=false
